@@ -47,9 +47,11 @@ All notable changes to this project are written here. The format follows
   earlier release does not read a tuning written by this one.
 - A tuning keeps the settings it was chosen under (`Tuned::tune`, written `tune`), and `gil::Engine::stale` says
   `tune` (`Stale::Tune`) where Gil finds nothing but the engine is made with other settings — `typed_longest`,
-  `similar_minimum_answered`, or the checks after which a field is counted on unprompted values
+  `similar_minimum_answered`, or the number of checks after which a field is counted on unprompted values
   (`Counting::SettledUntilChecked`), none of which Gil compares: choose again. A tuning stored without them is chosen
-  again once. C ABI `lowline_engine_stale` answers `"tune"`; .NET `Staleness("tune")`.
+  again once. C ABI `lowline_engine_stale` answers `"tune"`; .NET `Staleness("tune")`. Not compared: a field whose
+  checks have gathered past that number since the choice, so that it would now be counted otherwise — the tuning stands
+  until the records grow or shrink by a tenth.
 - A decided field saved as white space alone settles nothing: the record keeps neither a value nor a settlement for it
   (it kept the blank, which the decider learned as one more value), and a stored line that holds one is learned —
   and thresholds are chosen on it — as settling nothing. A judgement's blank value is left out of what is offered.

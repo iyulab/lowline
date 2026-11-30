@@ -183,8 +183,9 @@ pub struct Tuned {
     pub report: Vec<FieldReport>,
     /// The settings the thresholds were chosen under. Gil compares what it was asked with
     /// ([`gil::tuning::Tuning::stale`]); [`crate::gil::Engine::stale`] compares the rest — this crate's own settings,
-    /// and how a field is counted once its checks gather ([`Counting::SettledUntilChecked`]). `None` for a tuning
-    /// stored by a release that did not keep them: it is chosen again, once.
+    /// and the number of checks set in [`Counting::SettledUntilChecked`]. A field whose own checks gather past that
+    /// number since the choice, so that it would be counted otherwise, is not seen: that waits for the records to grow
+    /// by a tenth. `None` for a tuning stored by a release that did not keep them: it is chosen again, once.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
