@@ -104,6 +104,41 @@ fn a_field_with_too_few_records_of_its_own_is_answered_from_the_prior_and_says_s
 }
 
 #[test]
+fn a_promise_from_the_prior_is_kept_apart_on_the_record_and_counted_apart() {
+    let mut fresh = engine_for(&form());
+    fresh.learn(&records(&fresh, 4));
+    fresh.restore_prior(sample()).unwrap();
+    let shown = owner_for_acme(&fresh);
+
+    // The person takes the prior's answer: the record keeps its promise, marked as measured elsewhere.
+    let mut draft = Draft::new();
+    assert!(draft.show_proposed(&shown));
+    assert_eq!(draft.prior("owner"), Some("40 sample records"));
+    let values = saved(&[("customer", "Acme"), ("owner", "kim"), ("region", "north")]);
+    let stored = fresh
+        .settle("new", &values, &draft, SettledBy::Person, 4)
+        .unwrap();
+    assert_eq!(stored.promises.get("owner"), shown.promise.as_ref());
+    assert!(stored.promises_carried.contains("owner"));
+    let usage = gil::usage::usage(std::slice::from_ref(&stored));
+    assert_eq!(usage["owner"].carried_promised, 1);
+
+    // A suggestion shown afterwards with a promise of the field's own is not carried.
+    let mut own = engine_for(&form());
+    let history = records(&own, 40);
+    own.tune(&history);
+    let shown = owner_for_acme(&own);
+    assert!(shown.promise.is_some() && shown.prior.is_none());
+    draft.show_proposed(&shown);
+    assert_eq!(draft.prior("owner"), None);
+    let stored = own
+        .settle("new", &values, &draft, SettledBy::Person, 40)
+        .unwrap();
+    assert!(stored.promises.contains_key("owner"));
+    assert!(stored.promises_carried.is_empty());
+}
+
+#[test]
 fn an_engine_never_tuned_is_answered_from_the_prior_and_still_asks_to_be_tuned() {
     let mut fresh = engine_for(&form());
     fresh.learn(&records(&fresh, 4));

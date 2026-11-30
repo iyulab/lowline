@@ -554,6 +554,20 @@ public sealed record AttributeUsage
     /// <summary>The weighted count of answers whose rightness is known.</summary>
     [JsonPropertyName("judged_weight")] public double JudgedWeight { get; init; }
 
+    /// <summary>Of the answers made under a promise, those whose promise was measured on records kept elsewhere — a
+    /// prior's (<see cref="Proposal.Prior"/>): what was measured on this store's own records is the whole less
+    /// these.</summary>
+    [JsonPropertyName("carried_promised")] public int CarriedPromised { get; init; }
+
+    /// <summary>The sum of those promises.</summary>
+    [JsonPropertyName("carried_promise_sum")] public double CarriedPromiseSum { get; init; }
+
+    /// <summary>The weighted count of those answers that were right.</summary>
+    [JsonPropertyName("carried_right_weight")] public double CarriedRightWeight { get; init; }
+
+    /// <summary>The weighted count of those answers whose rightness is known.</summary>
+    [JsonPropertyName("carried_judged_weight")] public double CarriedJudgedWeight { get; init; }
+
     /// <summary>Decisions whose first settlement was a check — the answer held back, never shown: counted once each,
     /// without weight.</summary>
     [JsonPropertyName("first_checks")] public int FirstChecks { get; init; }
@@ -585,6 +599,13 @@ public sealed record AttributeUsage
 
     /// <summary>The mean promise of the answers made under one; <c>null</c> when none was.</summary>
     [JsonIgnore] public double? Promise => Promised > 0 ? PromiseSum / Promised : null;
+
+    /// <summary>The mean promise of the answers made under one measured elsewhere; <c>null</c> when none was.</summary>
+    [JsonIgnore] public double? CarriedPromise => CarriedPromised > 0 ? CarriedPromiseSum / CarriedPromised : null;
+
+    /// <summary>The precision the answers made under a promise measured elsewhere realized, among those whose rightness
+    /// is known; <c>null</c> when none is.</summary>
+    [JsonIgnore] public double? CarriedRealized => CarriedJudgedWeight > 0 ? CarriedRightWeight / CarriedJudgedWeight : null;
 }
 
 /// <summary>Accepts and corrections of the answers whose promise was drawn to be displayed with one probability

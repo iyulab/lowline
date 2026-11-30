@@ -779,7 +779,8 @@ pub fn record(
 
 /// Writes into `record` what `draft` knows of how the settlements in it came about, beyond their kinds — the optional
 /// fields of Gil's record line: for each field a person settled, the answer in view (`suggested`, its layer in
-/// `sources` when the host reported it, its promise in `promises` — the answer held back for a check counts as in view —
+/// `sources` when the host reported it, its promise in `promises` — kept apart in `promises_carried` when it was a
+/// prior's — the answer held back for a check counts as in view —
 /// and, for an answer shown, whether that promise was displayed in `promise_shown`) and the time to settle
 /// it (`settle_ms`), who settled it (`settled_by`); for the record, how long it was open (`open_ms`), the order its
 /// values arrived in (`arrival`) and its batch. Whatever the host did not report is left out. A record the application
@@ -804,6 +805,10 @@ pub fn annotate(
                     }
                     if let Some(promise) = draft.promise(field) {
                         record.promises.insert(field.clone(), promise);
+                        // A prior's promise was measured on records kept elsewhere: counted apart from the field's own.
+                        if draft.prior(field).is_some() {
+                            record.promises_carried.insert(field.clone());
+                        }
                         // Whether the promise was displayed is read only for an answer that was: a check's answer was
                         // held back, its promise with it.
                         if settlement.kind != SettlementKind::Check

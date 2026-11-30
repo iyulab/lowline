@@ -25,7 +25,12 @@ All notable changes to this project are written here. The format follows
   `Proposal::prior`. C ABI `lowline_engine_restore_prior` and `lowline_engine_prior`; .NET
   `LowlineEngine.RestorePrior` and `LowlineEngine.Prior`, `Proposal.Prior`, `FieldReport.Prior` (`PriorPromises`);
   npm `Proposal.prior`, `FieldReport.prior` (`PriorPromises`), and the form element says where a displayed promise was
-  measured (`Strings.promisePrior`, «right {right} times in 10 like this in {prior}»). A host serving forms through
+  measured (`Strings.promisePrior`, «right {right} times in 10 like this in {prior}»). A settled record keeps a prior's promise
+  apart from the field's own (Gil's `promises_carried`), so usage counts the answers made under a promise measured
+  elsewhere apart (`carried_promised`, `carried_promise_sum`, `carried_right_weight`, `carried_judged_weight`; .NET
+  `AttributeUsage.CarriedPromised` … with `CarriedPromise` and `CarriedRealized`): the draft keeps where the promise in
+  view was measured (`Draft::prior`, written `prior` in a field — `show_proposed` and `hold_proposed` take it from the
+  proposal, and npm `Draft.show` and `hold` from what is reported). A host serving forms through
   .NET `LowlineForms` (`MapLowline`) cannot give a prior yet — it restores the stored tuning only.
 
 ### Changed

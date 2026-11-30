@@ -310,6 +310,15 @@ public sealed class EngineTests
         fresh.Report![0].Prior!.Records.Should().Be(40);
         fresh.Stale.Should().Be(new Staleness("untuned"), "the prior is not the engine's own tuning");
 
+        // Taken, the prior's promise is kept apart on the record and counted apart.
+        var taken = "{ \"fields\": { \"owner\": { \"shown\": { \"value\": \"kim\" }, \"layer\": \"key\", "
+            + "\"promise\": 0.9, \"prior\": \"40 sample records\" } } }";
+        var acme = new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = "kim" };
+        var record = fresh.Settle("taken", acme, taken, SettledBy.Person, Start).Json;
+        JsonNode.Parse(record)!["promises_carried"]!.AsArray().Select(n => (string)n!).Should().Equal("owner");
+        var usage = fresh.Usage([record])["owner"];
+        (usage.Promised, usage.CarriedPromised, usage.CarriedPromise).Should().Be((1, 1, 0.9));
+
         fresh.Tune(Alternating(40).Select(r => r.Json));
         fresh.Propose("new", new Dictionary<string, FieldValue> { ["customer"] = "Acme" })[0].Prior.Should().BeNull();
 
