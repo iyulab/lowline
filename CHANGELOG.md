@@ -30,7 +30,8 @@ All notable changes to this project are written here. The format follows
   elsewhere apart (`carried_promised`, `carried_promise_sum`, `carried_right_weight`, `carried_judged_weight`; .NET
   `AttributeUsage.CarriedPromised` … with `CarriedPromise` and `CarriedRealized`): the draft keeps where the promise in
   view was measured (`Draft::prior`, written `prior` in a field — `show_proposed` and `hold_proposed` take it from the
-  proposal, and npm `Draft.show` and `hold` from what is reported). A host serving forms through
+  proposal, and npm `Draft.show` and `hold` from what is reported). An earlier release refuses a record line that
+  carries `promises_carried`. A host serving forms through
   .NET `LowlineForms` (`MapLowline`) cannot give a prior yet — it restores the stored tuning only.
 
 ### Changed
@@ -46,8 +47,8 @@ All notable changes to this project are written here. The format follows
   earlier release does not read a tuning written by this one. How a field's counting resolves once its checks gather
   (`Counting::SettledUntilChecked`), `similar_minimum_answered` and `typed_longest` are not compared.
 - A decided field saved as white space alone settles nothing: the record keeps neither a value nor a settlement for it
-  (it kept the blank, which the decider learned as one more value), and a stored line that holds one is learned as
-  settling nothing. A judgement's blank value is left out of what is offered.
+  (it kept the blank, which the decider learned as one more value), and a stored line that holds one is learned —
+  and thresholds are chosen on it — as settling nothing. A judgement's blank value is left out of what is offered.
 
 - npm `@iyulab/lowline-form` depends on `@formdown/ui` `^0.29.0` (was `^0.26.1`): a number field in a right-to-left
   page reads left to right, and its input carries the `number-input` part; a host's choice can say what its value

@@ -229,8 +229,13 @@ fn a_decided_field_held_as_white_space_settles_nothing() {
     old.values.insert("owner".to_owned(), " ".to_owned());
     old.settlements
         .insert("owner".to_owned(), gil::schema::SettlementKind::Enter);
-    intake.learn(&[old]);
+    intake.learn(std::slice::from_ref(&old));
     assert_eq!(intake.settled(), 2);
+    // Nor refused when the thresholds are chosen on it.
+    let lines = [stored, old];
+    let chosen = intake.choose(&lines);
+    assert_eq!(chosen.tuning.settled, 2);
+    intake.tune(&lines);
 }
 
 #[test]
