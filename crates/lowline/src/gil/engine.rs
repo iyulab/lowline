@@ -80,6 +80,9 @@ pub enum Stale {
     Untuned,
     /// The tuning no longer stands, for the reason Gil gives.
     Tuning(gil::tuning::Stale),
+    /// The tuning was chosen under other settings than the engine's ([`Tune`]) where Gil does not look — this crate's
+    /// own settings, or the checks a field is counted differently after — or by a release that did not keep them.
+    Tune,
 }
 
 impl Engine {
@@ -333,21 +336,24 @@ impl Engine {
         self.reports = (self.tuned.is_some() || used).then_some(reports);
     }
 
-    /// Why the thresholds should be chosen again, or `None` while they stand: none chosen yet, or Gil's reason — another
-    /// version of it, a changed form, or the learned records grown or shrunk by a tenth since the choice.
+    /// Why the thresholds should be chosen again, or `None` while they stand: none chosen yet; Gil's reason — another
+    /// version of it, a changed form, settings it was asked with, or the learned records grown or shrunk by a tenth
+    /// since the choice; or, where Gil finds none, settings of the engine's own that differ from the ones the tuning was
+    /// chosen under ([`Stale::Tune`]).
     pub fn stale(&self) -> Option<Stale> {
-        match &self.tuned {
-            None => Some(Stale::Untuned),
-            Some(tuned) => tuned
-                .tuning
-                .stale(
-                    &self.base,
-                    self.settled(),
-                    &self.tune.asked(),
-                    self.tune.rule,
-                )
-                .map(Stale::Tuning),
+        let tuned = match &self.tuned {
+            None => return Some(Stale::Untuned),
+            Some(tuned) => tuned,
+        };
+        if let Some(stale) = tuned.tuning.stale(
+            &self.base,
+            self.settled(),
+            &self.tune.asked(),
+            self.tune.rule,
+        ) {
+            return Some(Stale::Tuning(stale));
         }
+        (tuned.tune != Some(self.tune)).then_some(Stale::Tune)
     }
 
     /// Chooses the decided fields' thresholds again on the settled `records` — all of them, as the host stores them —

@@ -429,8 +429,9 @@ pub unsafe extern "C" fn lowline_engine_prior(
 }
 
 /// Why the thresholds should be chosen again, as JSON: `null` while they stand, `"untuned"` when none were chosen or
-/// restored, or `{"tuning": …}` with Gil's reason — another version of it, a changed form, or the learned records
-/// grown or shrunk by a tenth since the choice.
+/// restored, `{"tuning": …}` with Gil's reason — another version of it, a changed form, settings it was asked with,
+/// or the learned records grown or shrunk by a tenth since the choice — or `"tune"` when only settings of the engine's
+/// own differ from the ones the tuning was chosen under.
 ///
 /// # Safety
 /// `engine` is a live handle; `result_len` points to one writable `usize`.

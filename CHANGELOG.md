@@ -44,8 +44,12 @@ All notable changes to this project are written here. The format follows
   answers, the settlements counted and the rule (`gil::Tune::asked`) — and `gil::Engine::stale` says `tuning: choice`
   when the engine is made with other ones: choose again. A tuning stored by an earlier release recorded none and is
   chosen again once. A tuning's JSON writes its fingerprints `schema` and `choice` as 16 hexadecimal digits of text; an
-  earlier release does not read a tuning written by this one. How a field's counting resolves once its checks gather
-  (`Counting::SettledUntilChecked`), `similar_minimum_answered` and `typed_longest` are not compared.
+  earlier release does not read a tuning written by this one.
+- A tuning keeps the settings it was chosen under (`Tuned::tune`, written `tune`), and `gil::Engine::stale` says
+  `tune` (`Stale::Tune`) where Gil finds nothing but the engine is made with other settings — `typed_longest`,
+  `similar_minimum_answered`, or the checks after which a field is counted on unprompted values
+  (`Counting::SettledUntilChecked`), none of which Gil compares: choose again. A tuning stored without them is chosen
+  again once. C ABI `lowline_engine_stale` answers `"tune"`; .NET `Staleness("tune")`.
 - A decided field saved as white space alone settles nothing: the record keeps neither a value nor a settlement for it
   (it kept the blank, which the decider learned as one more value), and a stored line that holds one is learned —
   and thresholds are chosen on it — as settling nothing. A judgement's blank value is left out of what is offered.

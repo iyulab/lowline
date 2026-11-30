@@ -288,6 +288,12 @@ public sealed class EngineTests
         restarted.Stale.Should().BeNull();
         restarted.Propose("new", new Dictionary<string, FieldValue> { ["customer"] = "Beta" })
             .Should().BeEquivalentTo(shown);
+
+        // A setting of the engine's own that Gil does not compare still makes the stored tuning one to choose again.
+        using var retuned = LowlineEngine.Create(Intake.Replace("\"name\": \"intake\",", "\"name\": \"intake\", \"tune\": { \"typedLongest\": 1 },"));
+        retuned.Learn([.. stored.Select(r => r.Json), saved.Json]);
+        retuned.Restore(tuning);
+        retuned.Stale.Should().Be(new Staleness("tune"));
     }
 
     [Fact]

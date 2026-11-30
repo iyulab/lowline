@@ -148,7 +148,8 @@ impl Tune {
     /// What a tuning chosen under these settings was asked with, as Gil compares it ([`gil::tuning::Tuning::stale`]):
     /// the target, the fewest answers, the rule, and the settlements counted on a field that has no checks yet. A
     /// field's counting can resolve differently once its checks gather ([`Counting::SettledUntilChecked`]), and
-    /// `similar_minimum_answered` and `typed_longest` are this crate's settings, not Gil's: none of them are compared.
+    /// `similar_minimum_answered` and `typed_longest` are this crate's settings, not Gil's: none of them are compared
+    /// here — [`crate::gil::Engine::stale`] compares the whole of the settings itself ([`Tuned::tune`]).
     pub fn asked(&self) -> gil::replay::Choice<'static> {
         gil::replay::Choice {
             target_precision: self.target_precision,
@@ -180,6 +181,15 @@ impl Default for Tune {
 pub struct Tuned {
     pub tuning: gil::tuning::Tuning,
     pub report: Vec<FieldReport>,
+    /// The settings the thresholds were chosen under. Gil compares what it was asked with
+    /// ([`gil::tuning::Tuning::stale`]); [`crate::gil::Engine::stale`] compares the rest — this crate's own settings,
+    /// and how a field is counted once its checks gather ([`Counting::SettledUntilChecked`]). `None` for a tuning
+    /// stored by a release that did not keep them: it is chosen again, once.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub tune: Option<Tune>,
 }
 
 /// How one decided field's replays went when its thresholds were chosen. Each choice is the threshold with what the
@@ -678,7 +688,11 @@ pub fn tune(
             tuned.memory_promise = None;
         }
     }
-    Tuned { tuning, report }
+    Tuned {
+        tuning,
+        report,
+        tune: Some(*tune),
+    }
 }
 
 /// The closest a replay that chose nothing came; `None` when it chose one.

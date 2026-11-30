@@ -144,8 +144,10 @@ public sealed unsafe class LowlineEngine : IDisposable
     }
 
     /// <summary>Why the thresholds should be chosen again, or <c>null</c> while they stand: <c>untuned</c> when none
-    /// were chosen or restored, or <c>tuning</c> with the decider's reason as <see cref="Staleness.Detail"/> — another
-    /// version of it, a changed form, or the learned records grown or shrunk by a tenth since the choice.</summary>
+    /// were chosen or restored, <c>tuning</c> with the decider's reason as <see cref="Staleness.Detail"/> — another
+    /// version of it, a changed form, settings it was asked with, or the learned records grown or shrunk by a tenth
+    /// since the choice — or <c>tune</c> when only settings of the engine's own (the definition's <c>tune</c>) differ
+    /// from the ones the tuning was chosen under.</summary>
     public Staleness? Stale
     {
         get

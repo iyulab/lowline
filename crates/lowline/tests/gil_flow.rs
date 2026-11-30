@@ -196,12 +196,49 @@ fn a_tuning_chosen_under_other_settings_is_chosen_again() {
         ..engine::Tune::default()
     };
     assert_eq!(restarted(settled), choice);
-    // A setting of this crate's own is not one Gil compares.
+    // Settings of this crate's own, and the checks a field is counted differently after, are not ones Gil compares:
+    // the engine compares them itself.
+    let tune = Some(Stale::Tune);
     let typed = engine::Tune {
         typed_longest: 1,
         ..engine::Tune::default()
     };
-    assert_eq!(restarted(typed), None);
+    assert_eq!(restarted(typed), tune);
+    let similar = engine::Tune {
+        similar_minimum_answered: 10.0,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted(similar), tune);
+    let until = |checks| engine::Tune {
+        counting: engine::Counting::SettledUntilChecked { checks },
+        ..engine::Tune::default()
+    };
+    let mut tuned_until = Engine::new("intake", fields.clone(), until(5)).unwrap();
+    let chosen_until = tuned_until.tune(&records).clone();
+    let restarted_until = |tune: engine::Tune| {
+        let mut engine = Engine::new("intake", fields.clone(), tune).unwrap();
+        engine.learn(&records);
+        engine.restore(Some(chosen_until.clone()));
+        engine.stale()
+    };
+    assert_eq!(restarted_until(until(5)), None);
+    assert_eq!(restarted_until(until(20)), tune);
+    // Gil cannot tell `Settled` from `SettledUntilChecked` on a field with no checks yet; the engine can.
+    let settled = engine::Tune {
+        counting: engine::Counting::Settled,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted_until(settled), tune);
+    // A tuning stored by a release that did not keep its settings is chosen again, once.
+    let mut unkept = tuned.clone();
+    unkept.tune = None;
+    let mut engine = Engine::new("intake", fields.clone(), engine::Tune::default()).unwrap();
+    engine.learn(&records);
+    engine.restore(Some(unkept));
+    assert_eq!(engine.stale(), tune);
+    let again = engine.tune(&records).clone();
+    assert_eq!(again.tune, Some(engine::Tune::default()));
+    assert_eq!(engine.stale(), None);
 }
 
 #[test]
