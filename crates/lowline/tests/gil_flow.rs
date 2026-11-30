@@ -166,6 +166,74 @@ fn thresholds_are_chosen_on_the_records_and_chosen_again_when_they_grow() {
 }
 
 #[test]
+fn a_tuning_chosen_under_other_settings_is_chosen_again() {
+    let form = Form {
+        fields: vec![
+            Field::new("customer", FieldKind::Text),
+            Field::choice("owner", ["kim", "lee"]),
+        ],
+    };
+    let fields = form.resolve(Inference::ClosedChoices).unwrap();
+    let mut intake = Engine::new("intake", fields.clone(), engine::Tune::default()).unwrap();
+    let records = alternating(&intake, 40);
+    let tuned = intake.tune(&records).clone();
+
+    let restarted = |tune: engine::Tune| {
+        let mut engine = Engine::new("intake", fields.clone(), tune).unwrap();
+        engine.learn(&records);
+        engine.restore(Some(tuned.clone()));
+        engine.stale()
+    };
+    assert_eq!(restarted(engine::Tune::default()), None);
+    let choice = Some(Stale::Tuning(gil::tuning::Stale::Choice));
+    let fewer = engine::Tune {
+        minimum_answered: 5,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted(fewer), choice);
+    let settled = engine::Tune {
+        counting: engine::Counting::Settled,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted(settled), choice);
+    // A setting of this crate's own is not one Gil compares.
+    let typed = engine::Tune {
+        typed_longest: 1,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted(typed), None);
+}
+
+#[test]
+fn a_decided_field_held_as_white_space_settles_nothing() {
+    let form = Form {
+        fields: vec![
+            Field::new("customer", FieldKind::Text),
+            Field::choice("owner", ["kim", "lee"]),
+        ],
+    };
+    let fields = form.resolve(Inference::ClosedChoices).unwrap();
+    let mut intake = Engine::new("intake", fields, engine::Tune::default()).unwrap();
+
+    // Saved now: the record keeps no value and no settlement for it.
+    let blank = saved(&[("customer", "Acme"), ("owner", "  ")]);
+    let stored = intake
+        .settle("new", &blank, &Draft::new(), SettledBy::Person, 0)
+        .unwrap();
+    assert!(!stored.values.contains_key("owner"));
+    assert!(!stored.settlements.contains_key("owner"));
+
+    // A line stored before blanks were kept out is learned as settling nothing, not refused.
+    let mut old = stored.clone();
+    old.id = "old".to_owned();
+    old.values.insert("owner".to_owned(), " ".to_owned());
+    old.settlements
+        .insert("owner".to_owned(), gil::schema::SettlementKind::Enter);
+    intake.learn(&[old]);
+    assert_eq!(intake.settled(), 2);
+}
+
+#[test]
 fn a_tuning_naming_a_field_the_form_dropped_is_not_put_back() {
     let form = |clue: &str| Form {
         fields: vec![

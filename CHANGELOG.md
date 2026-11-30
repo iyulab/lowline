@@ -33,6 +33,15 @@ All notable changes to this project are written here. The format follows
 - npm `Strings` has a new member, `promisePrior`: a host that gives the form element its own words adds it.
 - `gil::Engine::report` reports a field answered from a prior as the prior was measured; it is `Some` for an engine
   that has no tuning of its own but uses a prior.
+- Rust `iyulab-gil` 0.14 (was 0.13). A tuning records what its thresholds were chosen with — the target, the fewest
+  answers, the settlements counted and the rule (`gil::Tune::asked`) — and `gil::Engine::stale` says `tuning: choice`
+  when the engine is made with other ones: choose again. A tuning stored by an earlier release recorded none and is
+  chosen again once. A tuning's JSON writes its fingerprints `schema` and `choice` as 16 hexadecimal digits of text; an
+  earlier release does not read a tuning written by this one. How a field's counting resolves once its checks gather
+  (`Counting::SettledUntilChecked`), `similar_minimum_answered` and `typed_longest` are not compared.
+- A decided field saved as white space alone settles nothing: the record keeps neither a value nor a settlement for it
+  (it kept the blank, which the decider learned as one more value), and a stored line that holds one is learned as
+  settling nothing. A judgement's blank value is left out of what is offered.
 
 - npm `@iyulab/lowline-form` depends on `@formdown/ui` `^0.29.0` (was `^0.26.1`): a number field in a right-to-left
   page reads left to right, and its input carries the `number-input` part; a host's choice can say what its value

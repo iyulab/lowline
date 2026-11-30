@@ -19,13 +19,24 @@ impl FieldValue {
         }
     }
 
+    /// Whether nothing but white space was written: no value a record keeps.
+    pub(crate) fn is_blank(&self) -> bool {
+        match self {
+            FieldValue::One(text) => text.trim().is_empty(),
+            FieldValue::Many(texts) => texts.iter().all(|t| t.trim().is_empty()),
+        }
+    }
+
     /// The texts of a set once each and in order, without empty ones; `None` for a single value.
     pub(crate) fn set(&self) -> Option<Vec<String>> {
         match self {
             FieldValue::One(_) => None,
             FieldValue::Many(texts) => {
-                let mut set: Vec<String> =
-                    texts.iter().filter(|t| !t.is_empty()).cloned().collect();
+                let mut set: Vec<String> = texts
+                    .iter()
+                    .filter(|t| !t.trim().is_empty())
+                    .cloned()
+                    .collect();
                 set.sort();
                 set.dedup();
                 Some(set)

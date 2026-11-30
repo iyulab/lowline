@@ -16,9 +16,9 @@ checksum = "5dfac9bfd94595b7c2d9195474c8b7cbf54fa47b92a11bd97c74fc3805137276"
 
 [[package]]
 name = "iyulab-gil"
-version = "0.13.1"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "782a63ac7b723afa21b39a713f0d374ef6ed0c68530c926f9b1aa0c164294aec"
+checksum = "afd4b00fe6d104daebed044846c6acc94ef152cd43cd179f9d1c0c6843c7a8ac"
 dependencies = [
  "serde",
  "unicode-normalization",

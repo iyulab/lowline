@@ -144,6 +144,21 @@ impl Counting {
     }
 }
 
+impl Tune {
+    /// What a tuning chosen under these settings was asked with, as Gil compares it ([`gil::tuning::Tuning::stale`]):
+    /// the target, the fewest answers, the rule, and the settlements counted on a field that has no checks yet. A
+    /// field's counting can resolve differently once its checks gather ([`Counting::SettledUntilChecked`]), and
+    /// `similar_minimum_answered` and `typed_longest` are this crate's settings, not Gil's: none of them are compared.
+    pub fn asked(&self) -> gil::replay::Choice<'static> {
+        gil::replay::Choice {
+            target_precision: self.target_precision,
+            minimum_answered: self.minimum_answered,
+            counting: Some(self.counting.kinds(0)),
+            uncounted_batches: &[],
+        }
+    }
+}
+
 impl Default for Tune {
     fn default() -> Self {
         Self {
@@ -648,7 +663,7 @@ pub fn tune(
         promises.push((name, layers));
     }
 
-    let mut tuning = gil::tuning::Tuning::capture(schema, ordered.len(), tune.target_precision);
+    let mut tuning = gil::tuning::Tuning::capture(schema, ordered.len(), &tune.asked(), tune.rule);
     for (name, layers) in &promises {
         tuning.promise(name, layers);
     }
@@ -729,7 +744,7 @@ pub fn record(
     };
     for resolved in fields {
         let name = &resolved.field.name;
-        let Some(value) = saved.get(name).filter(|v| !v.is_empty()) else {
+        let Some(value) = saved.get(name).filter(|v| !v.is_blank()) else {
             continue;
         };
         match value {

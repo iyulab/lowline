@@ -145,8 +145,26 @@ impl Engine {
 
     /// Learns settled `records` — the stored ones at start-up, or ones settled elsewhere since. A record whose id was
     /// learned before replaces what that one taught.
+    ///
+    /// A decided field a record holds as white space alone settled nothing, and is learned as not settled: lines stored
+    /// before this crate kept blanks out of the records it writes may hold one.
     pub fn learn(&mut self, records: &[Record]) {
-        self.decider.rebuild(&self.schema, records);
+        let learned: Vec<_> = records
+            .iter()
+            .map(|r| without_blanks(&self.schema, r))
+            .collect();
+        if learned
+            .iter()
+            .all(|r| matches!(r, std::borrow::Cow::Borrowed(_)))
+        {
+            self.decider.rebuild(&self.schema, records);
+        } else {
+            let owned: Vec<Record> = learned
+                .into_iter()
+                .map(std::borrow::Cow::into_owned)
+                .collect();
+            self.decider.rebuild(&self.schema, &owned);
+        }
         self.learned.extend(records.iter().map(|r| r.id.clone()));
     }
 
@@ -322,7 +340,12 @@ impl Engine {
             None => Some(Stale::Untuned),
             Some(tuned) => tuned
                 .tuning
-                .stale(&self.base, self.settled())
+                .stale(
+                    &self.base,
+                    self.settled(),
+                    &self.tune.asked(),
+                    self.tune.rule,
+                )
                 .map(Stale::Tuning),
         }
     }
@@ -649,7 +672,13 @@ impl Engine {
             }
             None => ranked,
         };
-        let answer = self.decider.offer_external(&lookup, ranked);
+        // A blank value is no answer: Gil refuses one.
+        let ranked: Vec<ExternalCandidate> = ranked
+            .iter()
+            .filter(|candidate| !candidate.value.trim().is_empty())
+            .cloned()
+            .collect();
+        let answer = self.decider.offer_external(&lookup, &ranked);
         Some(self.promised(
             proposal(resolved, &answer, allowed.get(field).map(Vec::as_slice)),
             None,
@@ -726,7 +755,7 @@ impl Engine {
             .fields
             .iter()
             .filter(|f| f.role == Role::Decided)
-            .filter(|f| saved.get(&f.field.name).is_some_and(|v| !v.is_empty()))
+            .filter(|f| saved.get(&f.field.name).is_some_and(|v| !v.is_blank()))
             .map(|f| {
                 let name = &f.field.name;
                 let probability = checks.get(name).copied();
@@ -836,7 +865,7 @@ impl Engine {
             };
             if let Some(outside) = texts
                 .iter()
-                .find(|t| !t.is_empty() && !field.choices.contains(t))
+                .find(|t| !t.trim().is_empty() && !field.choices.contains(t))
             {
                 return Err(format!(
                     "record '{id}' has '{outside}' for '{name}', which is none of its choices"
@@ -845,4 +874,43 @@ impl Engine {
         }
         Ok(())
     }
+}
+
+/// `record` as Gil learns it: a decided attribute held as white space alone — a value, a set element, or a settlement
+/// left without either — is left out, as settling nothing.
+fn without_blanks<'a>(schema: &Schema, record: &'a Record) -> std::borrow::Cow<'a, Record> {
+    let decided = |name: &str| {
+        schema
+            .attributes()
+            .iter()
+            .any(|a| a.name == name && a.role == AttributeRole::Decided)
+    };
+    let blank = |text: &String| text.trim().is_empty();
+    let blank_value = |(name, value): (&String, &String)| decided(name) && blank(value);
+    let blank_set = |(name, set): (&String, &Vec<String>)| decided(name) && set.iter().any(blank);
+    if !record.values.iter().any(blank_value) && !record.sets.iter().any(blank_set) {
+        return std::borrow::Cow::Borrowed(record);
+    }
+    let mut learned = record.clone();
+    learned
+        .values
+        .retain(|name, value| !(decided(name) && blank(value)));
+    for (name, set) in &mut learned.sets {
+        if decided(name) {
+            set.retain(|text| !blank(text));
+        }
+    }
+    learned.sets.retain(|_, set| !set.is_empty());
+    let settled =
+        |name: &String| learned.values.contains_key(name) || learned.sets.contains_key(name);
+    let left: Vec<String> = learned
+        .settlements
+        .keys()
+        .filter(|name| decided(name) && !settled(name))
+        .cloned()
+        .collect();
+    for name in left {
+        learned.settlements.remove(&name);
+    }
+    std::borrow::Cow::Owned(learned)
 }

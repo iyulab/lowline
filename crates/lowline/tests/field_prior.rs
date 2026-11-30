@@ -62,7 +62,8 @@ fn sample() -> Prior {
 
 /// What the decider answers with, field by field: each decided attribute's keys and thresholds.
 fn held(engine: &Engine) -> Vec<gil::tuning::AttributeTuning> {
-    gil::tuning::Tuning::capture(engine.schema(), 0, 0.0).attributes
+    let tune = lowline::gil::Tune::default();
+    gil::tuning::Tuning::capture(engine.schema(), 0, &tune.asked(), tune.rule).attributes
 }
 
 fn report<'a>(engine: &'a Engine, field: &str) -> &'a engine::FieldReport {

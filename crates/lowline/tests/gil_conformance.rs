@@ -140,16 +140,18 @@ fn a_tuning_goes_stale_where_the_decider_says() {
     let fixture = fixture();
     let fields = fields(false);
     let schema = engine::schema("form", &fields).unwrap();
+    let tune = engine::Tune::default();
+    let (choice, rule) = (tune.asked(), tune.rule);
     for case in fixture["stale"].as_array().unwrap() {
         let id = case["id"].as_str().unwrap();
         let expected = &case["stale"];
         let found = if let (Some(chosen), Some(now)) =
             (case["chosen_on"].as_u64(), case["settled_now"].as_u64())
         {
-            let tuning = gil::tuning::Tuning::capture(&schema, chosen as usize, 0.8);
-            tuning.stale(&schema, now as usize)
+            let tuning = gil::tuning::Tuning::capture(&schema, chosen as usize, &choice, rule);
+            tuning.stale(&schema, now as usize, &choice, rule)
         } else {
-            let tuning = gil::tuning::Tuning::capture(&schema, 100, 0.8);
+            let tuning = gil::tuning::Tuning::capture(&schema, 100, &choice, rule);
             let first = |change: fn(&mut gil::schema::Attribute)| {
                 let mut attributes = schema.attributes().to_vec();
                 change(&mut attributes[0]);
@@ -177,16 +179,18 @@ fn a_tuning_goes_stale_where_the_decider_says() {
                     engine::schema("form", &more).unwrap()
                 }
                 "version-changed" => {
-                    let old = gil::tuning::Tuning {
-                        version: "0.6.0".to_owned(),
-                        ..tuning.clone()
-                    };
-                    assert_eq!(json!(old.stale(&schema, 100)), *expected, "{id}");
+                    let mut old = tuning.clone();
+                    old.version = "0.6.0".to_owned();
+                    assert_eq!(
+                        json!(old.stale(&schema, 100, &choice, rule)),
+                        *expected,
+                        "{id}"
+                    );
                     continue;
                 }
                 other => panic!("unknown change {other}"),
             };
-            tuning.stale(&changed, 100)
+            tuning.stale(&changed, 100, &choice, rule)
         };
         assert_eq!(json!(found), *expected, "{id}");
     }

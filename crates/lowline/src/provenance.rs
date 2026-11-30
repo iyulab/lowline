@@ -366,7 +366,7 @@ impl Draft {
             opened: values
                 .into_iter()
                 .map(|(field, value)| (field.into(), value))
-                .filter(|(_, value)| !value.is_empty())
+                .filter(|(_, value)| !value.is_blank())
                 .collect(),
             ..Self::default()
         }
@@ -665,7 +665,7 @@ impl Draft {
         decided
             .into_iter()
             .filter_map(|field| {
-                self.settle_field(field, saved.get(field).filter(|v| !v.is_empty()), by)
+                self.settle_field(field, saved.get(field).filter(|v| !v.is_blank()), by)
             })
             .collect()
     }
