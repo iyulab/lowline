@@ -335,9 +335,10 @@ pub struct PriorPromises {
 pub struct Prior {
     /// The decided field it is for.
     pub field: String,
-    /// The version of Gil it was measured with ([`gil::tuning::VERSION`]). Scores are on that version's scale, so a
-    /// prior from another version is not put back — as a tuning of another version no longer stands.
-    pub gil: String,
+    /// The score scale it was measured on ([`gil::tuning::SCALE`], as the tuning it was taken from recorded it; 0 for
+    /// one that did not). Its thresholds are scores on that scale, so a prior from another scale is not put back. A
+    /// release of Gil that leaves every score as it was keeps the scale, and the prior with it.
+    pub scale: u32,
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
@@ -410,7 +411,7 @@ impl Prior {
 
 /// Why [`Engine::restore_prior`] did not put a prior back — nothing changed. A host shows the person which it was in its
 /// own words: the kind says it, the fields name what to show beside it. With the `serde` feature it reads and writes as
-/// JSON tagged by `kind` (`gil`, `notDecided`, `doesNotFit`).
+/// JSON tagged by `kind` (`scale`, `notDecided`, `doesNotFit`).
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -422,14 +423,14 @@ impl Prior {
     )
 )]
 pub enum PriorRefused {
-    /// Measured with a version of Gil whose scores this engine cannot compare its own with: the thresholds would be
-    /// read on another scale. A sample measured again with this engine's Gil is put back.
-    Gil {
+    /// Measured on another score scale than this engine's Gil scores on: the thresholds would be read on scores that
+    /// mean something else. A sample measured again with this engine's Gil is put back.
+    Scale {
         field: String,
-        /// The Gil version it was measured with.
-        measured: String,
-        /// The Gil version this engine answers with.
-        current: String,
+        /// The scale it was measured on (0: not recorded).
+        measured: u32,
+        /// The scale this engine scores on.
+        current: u32,
     },
     /// For a field the form does not decide — one it does not have, or one a person fills in.
     NotDecided { field: String },
@@ -445,7 +446,7 @@ impl PriorRefused {
     /// The field the prior was for.
     pub fn field(&self) -> &str {
         match self {
-            Self::Gil { field, .. }
+            Self::Scale { field, .. }
             | Self::NotDecided { field }
             | Self::DoesNotFit { field, .. } => field,
         }
@@ -455,13 +456,13 @@ impl PriorRefused {
 impl std::fmt::Display for PriorRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Gil {
+            Self::Scale {
                 field,
                 measured,
                 current,
             } => write!(
                 f,
-                "the prior for '{field}' was measured with Gil {measured}; this engine answers with {current}"
+                "the prior for '{field}' was measured on score scale {measured}; this engine scores on {current}"
             ),
             Self::NotDecided { field } => {
                 write!(

@@ -314,12 +314,13 @@ public sealed class EngineTests
         fresh.Propose("new", new Dictionary<string, FieldValue> { ["customer"] = "Acme" })[0].Prior.Should().BeNull();
 
         var other = JsonNode.Parse(prior!)!;
-        other["gil"] = "0.0.1";
+        var scale = (uint)JsonNode.Parse(prior!)!["scale"]!;
+        other["scale"] = scale + 1;
         fresh.RestorePrior(other.ToJsonString()).Should().BeEquivalentTo(new PriorRefusal
         {
-            Kind = PriorRefusalKind.Gil, Field = "owner", Measured = "0.0.1", Current = (string)JsonNode.Parse(prior!)!["gil"]!,
+            Kind = PriorRefusalKind.Scale, Field = "owner", Measured = scale + 1, Current = scale,
         });
-        other["gil"] = JsonNode.Parse(prior!)!["gil"]!.DeepClone();
+        other["scale"] = scale;
         other["field"] = "customer";
         fresh.RestorePrior(other.ToJsonString())!.Kind.Should().Be(PriorRefusalKind.NotDecided);
 

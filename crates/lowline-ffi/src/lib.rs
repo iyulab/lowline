@@ -383,8 +383,8 @@ pub unsafe extern "C" fn lowline_engine_restore(
 /// are the field's, with its source beside them in the report and in each proposal (`prior`).
 ///
 /// The result says whether it was put back: `null`, or — with nothing changed — why not, as JSON tagged by `kind`:
-/// `{"kind": "gil", "field", "measured", "current"}` for a prior measured with a version of Gil whose scores this
-/// engine cannot compare its own with, `{"kind": "notDecided", "field"}` for a field the form does not decide, and
+/// `{"kind": "scale", "field", "measured", "current"}` for a prior measured on another score scale than this engine's
+/// Gil scores on (each a number; `measured` 0 for one that did not record it), `{"kind": "notDecided", "field"}` for a field the form does not decide, and
 /// `{"kind": "doesNotFit", "field", "why"}` for one keyed on fields the form does not have. A refusal is an answer, not
 /// a failed call: the status is [`LOWLINE_OK`]. A prior that is not JSON of that shape is [`LOWLINE_INVALID_INPUT`].
 ///

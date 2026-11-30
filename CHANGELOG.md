@@ -11,13 +11,14 @@ All notable changes to this project are written here. The format follows
 - A field can be answered from thresholds measured on records kept elsewhere — a prior, such as a sample shipped with
   a form — until its own records choose thresholds that stand. Rust `gil::Engine::restore_prior(Prior)` puts one back
   for one decided field and `gil::Engine::prior(field, source)` takes one out of an engine whose own thresholds for the
-  field stand. `gil::Prior` is this crate's own plain data: the field, the Gil version it was measured with, the
-  field's keys and thresholds, and `gil::PriorPromises` — where it was measured, on how many records, and the
+  field stand. `gil::Prior` is this crate's own plain data: the field, the score scale it was measured on
+  (`gil::tuning::SCALE` — a Gil release that leaves every score as it was keeps it, and the prior stands), the field's
+  keys and thresholds, and `gil::PriorPromises` — where it was measured, on how many records, and the
   precision it promises by layer. The prior is used while the field's own thresholds do not stand
   (`FieldReport::stands`) and set aside once they do, judged on the tuning the engine holds now; the tuning `tune`
   gives back, `choose` and `stale` owe it nothing, and the order a tuning, priors and records are put in does not
-  matter. A prior measured with another Gil version, for a field the form does not decide, or keyed on fields the form
-  does not have is refused as a `gil::PriorRefused` saying which (`Gil`, `NotDecided`, `DoesNotFit`), for a host to
+  matter. A prior measured on another score scale, for a field the form does not decide, or keyed on fields the form
+  does not have is refused as a `gil::PriorRefused` saying which (`Scale`, `NotDecided`, `DoesNotFit`), for a host to
   tell the person in its own words; the C ABI answers it as the call's JSON result tagged by `kind` (status OK — a
   refusal is an answer), .NET as `RestorePrior`'s `PriorRefusal` (`null` when put back). A field it answers keeps its own report — its thresholds do not stand —
   with the prior's promises in `FieldReport::prior`, and each answer held to it carries its promise with the source in

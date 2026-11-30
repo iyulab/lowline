@@ -217,14 +217,14 @@ impl Engine {
     /// and in each proposal. [`Engine::stale`] and [`Engine::choose`] do not read it: the engine's own thresholds are
     /// chosen as if there were none.
     ///
-    /// The error says why it was not put back ([`PriorRefused`]): measured with another version of Gil, for a field the
+    /// The error says why it was not put back ([`PriorRefused`]): measured on another score scale, for a field the
     /// form does not decide, or keyed on fields the form does not have.
     pub fn restore_prior(&mut self, prior: Prior) -> Result<(), PriorRefused> {
-        if prior.gil != gil::tuning::VERSION {
-            return Err(PriorRefused::Gil {
+        if prior.scale != gil::tuning::SCALE {
+            return Err(PriorRefused::Scale {
                 field: prior.field,
-                measured: prior.gil,
-                current: gil::tuning::VERSION.to_owned(),
+                measured: prior.scale,
+                current: gil::tuning::SCALE,
             });
         }
         let mut attributes = self.base.attributes().to_vec();
@@ -264,7 +264,7 @@ impl Engine {
             |choice: &Option<gil::replay::ThresholdChoice>| choice.as_ref().map(|c| c.promise);
         Some(Prior {
             field: field.to_owned(),
-            gil: tuned.tuning.version.clone(),
+            scale: tuned.tuning.scale,
             key_fields: attribute.key_fields.clone(),
             key_concentrations: attribute.key_concentrations.clone(),
             key_threshold: attribute.key_threshold,

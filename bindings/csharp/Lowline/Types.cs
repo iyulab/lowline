@@ -667,11 +667,11 @@ public sealed record PriorRefusal
     /// <summary>The field the prior was for.</summary>
     [JsonPropertyName("field")] public required string Field { get; init; }
 
-    /// <summary>For <see cref="PriorRefusalKind.Gil"/>: the version of the decider it was measured with.</summary>
-    [JsonPropertyName("measured")] public string? Measured { get; init; }
+    /// <summary>For <see cref="PriorRefusalKind.Scale"/>: the score scale it was measured on (0: not recorded).</summary>
+    [JsonPropertyName("measured")] public uint? Measured { get; init; }
 
-    /// <summary>For <see cref="PriorRefusalKind.Gil"/>: the version of the decider this engine answers with.</summary>
-    [JsonPropertyName("current")] public string? Current { get; init; }
+    /// <summary>For <see cref="PriorRefusalKind.Scale"/>: the score scale this engine scores on.</summary>
+    [JsonPropertyName("current")] public uint? Current { get; init; }
 
     /// <summary>For <see cref="PriorRefusalKind.DoesNotFit"/>: what the form could not take, in the engine's words.</summary>
     [JsonPropertyName("why")] public string? Why { get; init; }
@@ -681,9 +681,9 @@ public sealed record PriorRefusal
 [JsonConverter(typeof(JsonStringEnumConverter<PriorRefusalKind>))]
 public enum PriorRefusalKind
 {
-    /// <summary>Measured with a version of the decider whose scores this engine cannot compare its own with. A sample
-    /// measured again with this engine's version is put back.</summary>
-    [JsonStringEnumMemberName("gil")] Gil,
+    /// <summary>Measured on another score scale than this engine's decider scores on: its thresholds would be read on
+    /// scores that mean something else. A sample measured again with this engine's decider is put back.</summary>
+    [JsonStringEnumMemberName("scale")] Scale,
 
     /// <summary>For a field the form does not decide — one it does not have, or one a person fills in.</summary>
     [JsonStringEnumMemberName("notDecided")] NotDecided,

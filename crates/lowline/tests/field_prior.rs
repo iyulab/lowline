@@ -245,20 +245,27 @@ fn records_learned_after_the_prior_answer_as_those_learned_before_it() {
 #[test]
 fn a_prior_the_engine_cannot_use_is_refused_and_says_which_kind() {
     let mut fresh = engine_for(&form());
-    let other_version = Prior {
-        gil: "0.0.1".into(),
+    // A sample carries the score scale it was measured on, not the release: one Gil release that keeps every score as
+    // it was reads it as the last did.
+    assert_eq!(sample().scale, gil::tuning::SCALE);
+    let other_scale = Prior {
+        scale: gil::tuning::SCALE + 1,
         ..sample()
     };
-    let refused = fresh.restore_prior(other_version).unwrap_err();
+    let refused = fresh.restore_prior(other_scale).unwrap_err();
     assert_eq!(
         refused,
-        PriorRefused::Gil {
+        PriorRefused::Scale {
             field: "owner".into(),
-            measured: "0.0.1".into(),
-            current: gil::tuning::VERSION.into(),
+            measured: gil::tuning::SCALE + 1,
+            current: gil::tuning::SCALE,
         }
     );
-    assert!(refused.to_string().contains("Gil 0.0.1"));
+    assert!(
+        refused
+            .to_string()
+            .contains(&format!("score scale {}", gil::tuning::SCALE + 1))
+    );
 
     let observed = Prior {
         field: "customer".into(),
@@ -303,15 +310,15 @@ fn a_prior_the_engine_cannot_use_is_refused_and_says_which_kind() {
 
 #[test]
 fn a_refusal_is_plain_data_tagged_by_its_kind() {
-    let refused = PriorRefused::Gil {
+    let refused = PriorRefused::Scale {
         field: "owner".into(),
-        measured: "0.0.1".into(),
-        current: "0.13.1".into(),
+        measured: 0,
+        current: 1,
     };
     let json = serde_json::to_value(&refused).unwrap();
     assert_eq!(
         json,
-        serde_json::json!({ "kind": "gil", "field": "owner", "measured": "0.0.1", "current": "0.13.1" })
+        serde_json::json!({ "kind": "scale", "field": "owner", "measured": 0, "current": 1 })
     );
     assert_eq!(
         serde_json::to_value(PriorRefused::NotDecided {
@@ -331,7 +338,11 @@ fn a_prior_is_plain_data_a_host_keeps_beside_the_form() {
     let prior = sample();
     let json = serde_json::to_value(&prior).unwrap();
     assert_eq!(json["field"], "owner");
-    assert_eq!(json["gil"], gil::tuning::VERSION);
+    assert_eq!(json["scale"], gil::tuning::SCALE);
+    assert!(
+        json.get("gil").is_none(),
+        "a prior says the scale, not the release"
+    );
     assert_eq!(json["promises"]["source"], "40 sample records");
     assert_eq!(json["promises"]["records"], 40);
     assert!(json["promises"]["key"].is_number());

@@ -643,12 +643,13 @@ fn a_prior_taken_from_one_engine_answers_another_until_its_own_thresholds_stand(
     assert!(shown[0].get("prior").is_none());
 
     let mut refused = prior.clone();
-    refused["gil"] = json!("0.0.1");
+    refused["scale"] = json!(gil::tuning::SCALE + 1);
     ok(unsafe { lowline_engine_restore_prior(fresh, s(&refused.to_string()), &mut len) });
     let why = result(len);
-    assert_eq!(why["kind"], "gil");
+    assert_eq!(why["kind"], "scale");
     assert_eq!(why["field"], "owner");
-    assert_eq!(why["measured"], "0.0.1");
+    assert_eq!(why["measured"], gil::tuning::SCALE + 1);
+    assert_eq!(why["current"], gil::tuning::SCALE);
 
     let mut elsewhere_field = prior.clone();
     elsewhere_field["field"] = json!("customer");
