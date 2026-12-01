@@ -300,7 +300,8 @@ pub unsafe extern "C" fn lowline_engine_free(engine: *mut LowlineEngine) {
     unsafe { release(engine) }
 }
 
-/// How many records the engine has learned, one per record id; 0 for null.
+/// How many records the engine holds, one per record id; 0 for null. Not how many taught it: a field the application
+/// settled on its own is held but teaches nothing.
 ///
 /// # Safety
 /// `engine` is null or a live handle.

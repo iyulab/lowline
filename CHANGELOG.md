@@ -28,6 +28,9 @@ All notable changes to this project are written here. The format follows
 ### Changed
 
 - The C ABI version is 7 (was 6): a binding of this release needs a library of this release.
+- `gil::Engine::settled` (C ABI `lowline_engine_settled`, .NET `LowlineEngine.Settled`) is described as what it
+  counts: the records the engine holds, not how many taught it — a field the application settled on its own
+  (`SettledBy::Application`) is held but teaches nothing. The count is unchanged.
 - npm `Strings` has a new member, `promisePrior`: a host that gives the form element its own words adds it.
 - `gil::Engine::report` reports a field answered from a prior as the prior was measured; it is `Some` for an engine
   that has no tuning of its own but uses a prior.
