@@ -141,7 +141,10 @@ impl Engine {
         self.form_version.as_deref()
     }
 
-    /// How many records the engine has learned: one per record id, a record learned again replacing the earlier one.
+    /// How many records the engine holds: one per record id, a record learned again replacing the earlier one. Not how
+    /// many taught it: a field the application settled on its own ([`SettledBy::Application`](crate::SettledBy) — an
+    /// import, a file another program wrote) is held but teaches nothing, so a record settled that way counts here and
+    /// leaves the field's thresholds as they were.
     pub fn settled(&self) -> usize {
         self.learned.len()
     }

@@ -9,7 +9,7 @@ using var engine = LowlineEngine.Create("""
     """);
 if (engine.Settled != 0)
 {
-    throw new InvalidOperationException($"a new engine has learned {engine.Settled} records");
+    throw new InvalidOperationException($"a new engine holds {engine.Settled} records");
 }
 
 Console.WriteLine($"Lowline {typeof(LowlineEngine).Assembly.GetName().Version} on {System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}: loaded");

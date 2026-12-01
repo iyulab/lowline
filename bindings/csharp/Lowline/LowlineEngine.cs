@@ -40,7 +40,8 @@ public sealed unsafe class LowlineEngine : IDisposable
         return new LowlineEngine(handle);
     }
 
-    /// <summary>How many records the engine has learned, one per record id.</summary>
+    /// <summary>How many records the engine holds, one per record id. Not how many taught it: a field settled by
+    /// <see cref="SettledBy.Application"/> (an import, a file another program wrote) is held but teaches nothing.</summary>
     public int Settled
     {
         get
