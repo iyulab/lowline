@@ -47,6 +47,12 @@ export interface FieldReport {
    */
   chosenOn: number
   lookups: number
+  /**
+   * How many of those lookups found a candidate at any score: the most a threshold could answer. While `closest` is
+   * absent it says how far the replay came toward the minimum number of answers. A check counts toward that minimum by
+   * its weight, so with checks among the records this count can pass the minimum before the answers are worth it.
+   */
+  candidates: number
   /** The threshold at which values settled alongside answer; absent while none was right often enough. */
   key?: ThresholdChoice
   /** When `key` is absent, the closest the replay came; absent when too few were answered to say. */

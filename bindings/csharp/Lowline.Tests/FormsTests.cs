@@ -152,6 +152,7 @@ public sealed class FormsTests
         again.Define("intake", EngineTests.Intake);
         var report = (await again.ReportAsync(Seoul, Ct)).Single();
         report.Lookups.Should().Be(39);
+        report.Candidates.Should().BeInRange(report.Key!.Answered, 39);
         report.ChosenOn.Should().Be(40);
         (await store.ReadTuningAsync(Seoul, Ct)).Should().Contain("\"settled\":40");
     }

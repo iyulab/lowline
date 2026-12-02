@@ -8,6 +8,11 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
+- A field's report says how many of its lookups found a candidate at any score — the most a threshold could answer:
+  Rust `gil::FieldReport::candidates`, `candidates` in the C ABI report JSON, .NET `FieldReport.Candidates` and npm
+  `FieldReport.candidates`. While no threshold gathered the minimum number of answers (`closest` is absent) a host can
+  say how far the records came instead of only that they fall short. A check counts toward the minimum by its weight,
+  so with checks among the records the count can pass the minimum before the answers are worth it.
 - A field can be answered from thresholds measured on records kept elsewhere — a prior, such as a sample shipped with
   a form — until its own records choose thresholds that stand. Rust `gil::Engine::restore_prior(Prior)` puts one back
   for one decided field and `gil::Engine::prior(field, source)` takes one out of an engine whose own thresholds for the

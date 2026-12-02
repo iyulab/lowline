@@ -182,6 +182,11 @@ pub struct FieldReport {
     /// How many lookups the replay of values settled alongside made: one per record settled with a value for the
     /// field, after the first.
     pub lookups: usize,
+    /// How many of those lookups found a candidate at any score: the most a threshold could answer. While `closest` is
+    /// `None` it says how far the replay came toward the minimum number of answers. A check counts toward that minimum
+    /// by its weight, so with checks among the records this count can pass the minimum before the answers are worth it.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub candidates: usize,
     /// The threshold at which values settled alongside answer; `None` while none was right often enough.
     pub key: Option<gil::replay::ThresholdChoice>,
     /// When `key` is `None`, the closest the replay came: the most precise threshold that still gathered enough
@@ -237,6 +242,7 @@ impl FieldReport {
             field: field.to_owned(),
             chosen_on: 0,
             lookups: 0,
+            candidates: 0,
             key: None,
             closest: None,
             key_fields: None,
@@ -486,6 +492,7 @@ pub fn tune(
             field: name.clone(),
             chosen_on: ordered.len(),
             lookups: keyed.chosen.lookups,
+            candidates: keyed.chosen.candidates,
             key: keyed.chosen.chosen.clone(),
             closest: None,
             key_fields: keyed.key_fields.clone(),
@@ -525,6 +532,7 @@ pub fn tune(
             attribute.memory_floor = similar.and_then(|c| c.similarity_floor);
         });
         field.lookups = layers.key.lookups;
+        field.candidates = layers.key.candidates;
         field.key = layers.key.chosen.clone();
         field.closest = closest(&layers.key);
         field.similar = layers.memory.chosen.clone();

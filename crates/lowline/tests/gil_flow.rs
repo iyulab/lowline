@@ -746,3 +746,28 @@ fn a_tuning_stored_before_the_decider_gained_settings_is_read_and_put_back() {
     assert_eq!(restarted.stale(), None);
     assert_eq!(restarted.propose("new", &typed, &BTreeMap::new()), shown);
 }
+
+#[test]
+fn below_the_minimum_the_report_says_how_many_lookups_found_an_answer() {
+    let form = Form {
+        fields: vec![
+            Field::new("customer", FieldKind::Text),
+            Field::choice("owner", ["kim", "lee"]),
+        ],
+    };
+    let fields = form.resolve(Inference::ClosedChoices).unwrap();
+    let mut intake = Engine::new("intake", fields, engine::Tune::default()).unwrap();
+    // Eight records: Acme's and Beta's first are unseen, so six of the seven lookups find a value — short of ten.
+    let records = alternating(&intake, 8);
+    let report = intake.tune(&records).report[0].clone();
+    assert_eq!(report.lookups, 7);
+    assert_eq!((report.key, report.closest), (None, None));
+    assert!(report.candidates < engine::Tune::default().minimum_answered);
+    assert_eq!(report.candidates, 6);
+
+    // Past the minimum, the count stays: every answered lookup is among them.
+    let records = alternating(&intake, 40);
+    let report = intake.tune(&records).report[0].clone();
+    let key = report.key.expect("the records back each owner");
+    assert!(key.answered <= report.candidates && report.candidates <= report.lookups);
+}

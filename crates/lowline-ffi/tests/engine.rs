@@ -154,6 +154,10 @@ fn a_host_round_through_the_abi() {
     let report = result(len);
     assert_eq!(report[0]["field"], "owner");
     assert!(report[0]["key"]["precision"].as_f64().unwrap() >= 0.8);
+    // How many lookups found a value at any score: at least those the key answered, at most the lookups.
+    let candidates = report[0]["candidates"].as_u64().unwrap();
+    assert!(report[0]["key"]["answered"].as_u64().unwrap() <= candidates);
+    assert!(candidates <= report[0]["lookups"].as_u64().unwrap());
 
     // A tuning stored before the replays were kept with it is chosen again, as one never chosen.
     let older = crate::engine();
