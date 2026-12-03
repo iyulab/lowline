@@ -208,11 +208,15 @@ pub struct FieldReport {
     /// How many lookups the replay of values settled alongside made: one per record settled with a value for the
     /// field, after the first.
     pub lookups: usize,
-    /// How many of those lookups found a candidate at any score: the most a threshold could answer. While `closest` is
-    /// `None` it says how far the replay came toward the minimum number of answers. A check counts toward that minimum
-    /// by its weight, so with checks among the records this count can pass the minimum before the answers are worth it.
+    /// How many of those lookups found a candidate at any score: the most a threshold could answer.
     #[cfg_attr(feature = "serde", serde(default))]
     pub candidates: usize,
+    /// How many independent answers those candidates are worth — what [`Tune::minimum_answered`] is judged on, so while
+    /// `closest` is `None` it says how far the records came toward it. The same as `candidates` while every answer
+    /// weighs the same; fewer with checks among them, each standing for the records it was drawn from. 0 when no lookup
+    /// found a candidate, and in a report stored before the field was there.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub effective_answered: f64,
     /// The threshold at which values settled alongside answer; `None` while none was right often enough.
     pub key: Option<gil::replay::ThresholdChoice>,
     /// When `key` is `None`, the closest the replay came: the most precise threshold that still gathered enough
@@ -269,6 +273,7 @@ impl FieldReport {
             chosen_on: 0,
             lookups: 0,
             candidates: 0,
+            effective_answered: 0.0,
             key: None,
             closest: None,
             key_fields: None,
@@ -594,6 +599,7 @@ pub fn tune(
             chosen_on: ordered.len(),
             lookups: keyed.chosen.lookups,
             candidates: keyed.chosen.candidates,
+            effective_answered: effective(&keyed.chosen),
             key: keyed.chosen.chosen.clone(),
             closest: None,
             key_fields: keyed.key_fields.clone(),
@@ -634,6 +640,7 @@ pub fn tune(
         });
         field.lookups = layers.key.lookups;
         field.candidates = layers.key.candidates;
+        field.effective_answered = effective(&layers.key);
         field.key = layers.key.chosen.clone();
         field.closest = closest(&layers.key);
         field.similar = layers.memory.chosen.clone();
@@ -711,6 +718,11 @@ fn closest(replay: &gil::replay::ThresholdReplay) -> Option<gil::replay::Thresho
         .is_none()
         .then(|| replay.most_precise.clone())
         .flatten()
+}
+
+/// How many independent answers every candidate of a replay is worth together — the number its minimum is judged on.
+fn effective(replay: &gil::replay::ThresholdReplay) -> f64 {
+    replay.reach.as_ref().map_or(0.0, |r| r.effective_answered)
 }
 
 /// The similar records layer's choice, when its promise rests on enough answers to be trusted.

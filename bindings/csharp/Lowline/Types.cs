@@ -419,11 +419,14 @@ public sealed record FieldReport
     /// <summary>How many lookups the replay of values settled alongside made.</summary>
     [JsonPropertyName("lookups")] public int Lookups { get; init; }
 
-    /// <summary>How many of those lookups found a candidate at any score: the most a threshold could answer. While
-    /// <see cref="Closest"/> is <c>null</c> it says how far the replay came toward the minimum number of answers. A check
-    /// counts toward that minimum by its weight, so with checks among the records this count can pass the minimum
-    /// before the answers are worth it.</summary>
+    /// <summary>How many of those lookups found a candidate at any score: the most a threshold could answer.</summary>
     [JsonPropertyName("candidates")] public int Candidates { get; init; }
+
+    /// <summary>How many independent answers those candidates are worth — what the minimum number of answers is judged
+    /// on, so while <see cref="Closest"/> is <c>null</c> it says how far the records came toward it. The same as
+    /// <see cref="Candidates"/> while every answer weighs the same; fewer with checks among them. 0 when no lookup found
+    /// a candidate.</summary>
+    [JsonPropertyName("effectiveAnswered")] public double EffectiveAnswered { get; init; }
 
     /// <summary>The threshold at which values settled alongside answer; <c>null</c> while none was right often enough.
     /// </summary>

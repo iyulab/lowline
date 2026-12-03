@@ -158,6 +158,9 @@ fn a_host_round_through_the_abi() {
     let candidates = report[0]["candidates"].as_u64().unwrap();
     assert!(report[0]["key"]["answered"].as_u64().unwrap() <= candidates);
     assert!(candidates <= report[0]["lookups"].as_u64().unwrap());
+    // Without checks every answer weighs the same: they are worth their count.
+    let effective = report[0]["effectiveAnswered"].as_f64().unwrap();
+    assert!((effective - candidates as f64).abs() < 1e-9);
 
     // A tuning stored before the replays were kept with it is chosen again, as one never chosen.
     let older = crate::engine();

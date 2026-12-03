@@ -8,11 +8,12 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
-- A field's report says how many of its lookups found a candidate at any score — the most a threshold could answer:
-  Rust `gil::FieldReport::candidates`, `candidates` in the C ABI report JSON, .NET `FieldReport.Candidates` and npm
-  `FieldReport.candidates`. While no threshold gathered the minimum number of answers (`closest` is absent) a host can
-  say how far the records came instead of only that they fall short. A check counts toward the minimum by its weight,
-  so with checks among the records the count can pass the minimum before the answers are worth it.
+- A field's report says how far its records came toward the minimum number of answers, so that while no threshold
+  gathered it (`closest` is absent) a host can say «6 of 10» instead of only that they fall short: how many lookups
+  found a candidate at any score (Rust `gil::FieldReport::candidates`, `candidates` in the C ABI report JSON, .NET
+  `FieldReport.Candidates`, npm `FieldReport.candidates`), and how many independent answers those are worth
+  (`effective_answered`, `effectiveAnswered` in JSON and npm, .NET `EffectiveAnswered`) — the number the minimum is
+  judged on, fewer than the candidates when checks, which stand for the records they were drawn from, are among them.
 - A field can be answered from thresholds measured on records kept elsewhere — a prior, such as a sample shipped with
   a form — until its own records choose thresholds that stand. Rust `gil::Engine::restore_prior(Prior)` puts one back
   for one decided field and `gil::Engine::prior(field, source)` takes one out of an engine whose own thresholds for the
@@ -48,7 +49,8 @@ All notable changes to this project are written here. The format follows
 - npm `Strings` has a new member, `promisePrior`: a host that gives the form element its own words adds it.
 - `gil::Engine::report` reports a field answered from a prior as the prior was measured; it is `Some` for an engine
   that has no tuning of its own but uses a prior.
-- Rust `iyulab-gil` 0.14 (was 0.13). A tuning records what its thresholds were chosen with — the target, the fewest
+- Rust `iyulab-gil` 0.15 (was 0.13). It takes out experimental settings no part of this crate used; a schema or
+  tuning an earlier release stored reads as before. A tuning records what its thresholds were chosen with — the target, the fewest
   answers, the settlements counted and the rule (`gil::Tune::asked`) — and `gil::Engine::stale` says `tuning: choice`
   when the engine is made with other ones: choose again. A tuning stored by an earlier release recorded none and is
   chosen again once. A tuning's JSON writes its fingerprints `schema` and `choice` as 16 hexadecimal digits of text; an

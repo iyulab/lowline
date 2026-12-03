@@ -874,6 +874,26 @@ fn below_the_minimum_the_report_says_how_many_lookups_found_an_answer() {
     assert_eq!((report.key, report.closest), (None, None));
     assert!(report.candidates < engine::Tune::default().minimum_answered);
     assert_eq!(report.candidates, 6);
+    assert_eq!(report.effective_answered, 6.0);
+
+    // Ten candidates, the last a check drawn one time in twenty: it stands for twenty records, so together they are
+    // worth about two answers (29² ÷ 409), not the ten the count would say.
+    let mut records = alternating(&intake, 11);
+    let values = saved(&[("customer", "Beta"), ("owner", "lee")]);
+    let mut draft = Draft::new();
+    draft.hold("owner", 0.05);
+    let settled = draft.settle(["owner"], &values, SettledBy::Person);
+    records.push(engine::record(
+        "check",
+        intake.fields(),
+        &values,
+        &settled,
+        11,
+    ));
+    let report = intake.tune(&records).report[0].clone();
+    assert_eq!((report.candidates, report.checks), (10, 1));
+    assert_eq!((report.key, report.closest), (None, None));
+    assert!((report.effective_answered - 841.0 / 409.0).abs() < 1e-9);
 
     // Past the minimum, the count stays: every answered lookup is among them.
     let records = alternating(&intake, 40);
