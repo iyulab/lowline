@@ -1,9 +1,10 @@
 import { LitElement, html } from 'lit'
 import { customElement, property, query } from 'lit/decorators.js'
 import '@formdown/ui'
-import { LowlineClient, LowlineError, type Attachment } from './client.js'
+import { LowlineClient, type Attachment } from './client.js'
+import { FormController } from './controller.js'
 import { valuesOf, type Values } from './draft.js'
-import { Session, englishStrings, type FieldState, type Proposal, type Strings } from './session.js'
+import { englishStrings, type FieldState, type Strings } from './session.js'
 
 /** How long typing pauses before the decided fields are asked about again. */
 const ASK_DELAY_MS = 300
@@ -80,44 +81,60 @@ export class LowlineForm extends LitElement {
 
   @query('formdown-ui') private formdown?: FormdownUi
 
-  private session?: Session
-  private asking?: ReturnType<typeof setTimeout>
+  private controller?: FormController
   private client = new LowlineClient(this.src)
   private fieldStates: Record<string, FieldState> = {}
-  /** Whether the host judges what the records could not answer — until its `judge` route says it has no model. */
-  private canJudge = true
 
   protected override createRenderRoot() {
     return this
   }
 
   protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
-    if (changed.has('src')) {
-      this.client = new LowlineClient(this.src)
-      this.canJudge = true
-    }
-    if (
-      changed.has('record') ||
-      changed.has('form') ||
-      changed.has('data') ||
-      changed.has('content') ||
-      changed.has('audit')
-    ) {
-      // The values it was opened with are taken before anything is suggested or put in.
-      this.session = new Session(this.record, valuesOf(this.data), this.rate, Math.random, this.strings)
-      this.session.prefills = this.prefill
-      this.session.promises = this.promiseRate
-      this.session.audit = this.audit
-      this.fieldStates = {}
-    } else if (this.session) {
-      if (changed.has('prefill')) this.session.prefills = this.prefill
-      if (changed.has('promiseRate')) this.session.promises = this.promiseRate
-      if (changed.has('strings')) this.session.strings = this.strings
+    if (changed.has('src')) this.client = new LowlineClient(this.src)
+    this.controller ??= this.makeController()
+    const controller = this.controller
+    // A new place or rate is used from the next call, and the record being written keeps its account.
+    controller.transport = this.client
+    controller.rate = this.rate
+    controller.form = this.form
+    controller.prefill = this.prefill
+    controller.promiseRate = this.promiseRate
+    controller.strings = this.strings
+    controller.settledBy = this.settledBy
+    controller.batch = this.batch
+    if (changed.has('record') || changed.has('form') || changed.has('data') || changed.has('content') || changed.has('audit')) {
+      this.opening = true
     }
   }
 
-  protected override updated(changed: Map<PropertyKey, unknown>): void {
-    if (changed.has('record') || changed.has('form') || changed.has('content')) void this.ask()
+  /** Whether the record is to be opened again once drawn: the values it was opened with are taken before anything is suggested. */
+  private opening = false
+
+  protected override updated(): void {
+    if (!this.opening) return
+    this.opening = false
+    this.fieldStates = {}
+    if (this.form && this.record) void this.controller?.open(this.record, valuesOf(this.data), this.audit)
+  }
+
+  private makeController(): FormController {
+    const controller = new FormController({
+      transport: this.client,
+      form: this.form,
+      rate: this.rate,
+      delayMs: ASK_DELAY_MS,
+      onUnavailable: (error) =>
+        // Suggestions are an aid: without them the form is filled in by hand.
+        this.dispatchEvent(new CustomEvent('lowline-unavailable', { detail: { error }, bubbles: true, composed: true })),
+    })
+    controller.subscribe(({ fieldStates, put }) => {
+      this.fieldStates = fieldStates
+      const formdown = this.formdown
+      if (!formdown) return
+      if (Object.keys(put).length > 0) formdown.updateData({ ...formdown.data, ...put })
+      formdown.fieldStates = fieldStates
+    })
+    return controller
   }
 
   override render() {
@@ -149,13 +166,10 @@ export class LowlineForm extends LitElement {
     return this.settleWith(false)
   }
 
-  private async settleWith(sendValues: boolean): Promise<{ id: string; settledAt: string }> {
-    if (!this.session || !this.form || !this.record) throw new Error('lowline-form needs a form and a record to save')
+  private async settleWith(send: boolean): Promise<{ id: string; settledAt: string }> {
+    if (!this.controller || !this.form || !this.record) throw new Error('lowline-form needs a form and a record to save')
     const values = this.values()
-    this.session.took(values)
-    this.session.beforeSave(this.settledBy || undefined, this.batch || undefined)
-    const saved = await this.client.settle(this.form, this.record, this.session.draft, sendValues ? values : undefined)
-    this.session.saved(values)
+    const saved = await this.controller.settle({ values, send })
     this.dispatchEvent(new CustomEvent('lowline-saved', { detail: { ...saved, values }, bubbles: true, composed: true }))
     return saved
   }
@@ -165,92 +179,32 @@ export class LowlineForm extends LitElement {
    * through the host's model: each value it gives is offered in its field for the person to take. Nothing is put in
    * on its own.
    */
-  async fill(text: string, attachments?: Attachment[]): Promise<void> {
-    const session = this.session
-    if (!session || !this.form) return
-    const proposals = await this.client.fill(this.form, this.values(), text, attachments)
-    if (session !== this.session) return
-    this.fieldStates = session.applyFill(proposals)
-    if (this.formdown) this.formdown.fieldStates = this.fieldStates
-    // The fields the writing did not fill keep what the records say of them.
-    void this.ask()
+  fill(text: string, attachments?: Attachment[]): Promise<void> {
+    return this.controller?.fill(text, attachments) ?? Promise.resolve()
   }
 
   /** Asks again what to show for the decided fields still open. */
-  async ask(): Promise<void> {
-    const session = this.session
-    if (!session || !this.form || !this.record) return
-    const values = this.values()
-    let proposals
-    try {
-      proposals = await this.client.propose(this.form, this.record, values)
-    } catch (error) {
-      // Suggestions are an aid: without them the form is filled in by hand.
-      this.dispatchEvent(new CustomEvent('lowline-unavailable', { detail: { error }, bubbles: true, composed: true }))
-      return
-    }
-    if (session !== this.session) return
-    const shown = session.judged(proposals)
-    const round = session.apply(shown, values)
-    this.fieldStates = round.fieldStates
-    const formdown = this.formdown
-    if (!formdown) return
-    if (Object.keys(round.prefill).length > 0) {
-      formdown.updateData({ ...formdown.data, ...round.prefill })
-      session.took(this.values())
-    }
-    formdown.fieldStates = this.fieldStates
-    if (this.canJudge && !session.auditing) void this.judge(session, values, shown)
-  }
-
-  /**
-   * Asks the host to judge the fields of a round the records could not answer — apart from the round, since a model
-   * takes longer — and asks again once it has, so the judgements are shown in their fields.
-   */
-  private async judge(session: Session, values: Values, round: Proposal[]): Promise<void> {
-    const fields = session.toJudge(round)
-    if (fields.length === 0) return
-    const asked = round.filter((p) => fields.includes(p.field))
-    let judged: Proposal[]
-    try {
-      judged = await this.client.judge(this.form, this.record, values)
-    } catch (error) {
-      if (error instanceof LowlineError && error.status === 404) this.canJudge = false
-      session.notJudged(asked)
-      return
-    }
-    if (session !== this.session) return
-    session.takeJudged(asked, judged)
-    void this.ask()
+  ask(): Promise<void> {
+    return this.controller?.ask() ?? Promise.resolve()
   }
 
   private changed = () => {
-    this.session?.took(this.values())
-    clearTimeout(this.asking)
-    this.asking = setTimeout(() => void this.ask(), ASK_DELAY_MS)
+    this.controller?.changed(this.values())
   }
 
   private picked = (event: Event) => {
     const { field, value } = (event as CustomEvent<{ field: string; value: string }>).detail
-    this.session?.picked(field)
-    const formdown = this.formdown
-    if (formdown) formdown.updateData({ ...formdown.data, [field]: value })
-    // A value taken is one the records can answer from: ask again, as after a value typed.
-    this.changed()
+    this.controller?.pick(field, value)
   }
 
   private declined = (event: Event) => {
     const { field } = (event as CustomEvent<{ field: string }>).detail
-    const formdown = this.formdown
-    if (this.session?.decline(field, this.values()) && formdown) formdown.updateData({ ...formdown.data, [field]: '' })
-    const { [field]: _, ...rest } = this.fieldStates
-    this.fieldStates = rest
-    if (formdown) formdown.fieldStates = rest
+    this.controller?.decline(field)
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback()
-    clearTimeout(this.asking)
+    this.controller?.cancel()
   }
 }
 
