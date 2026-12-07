@@ -227,6 +227,18 @@ public sealed class LowlineForms : IDisposable
         return running.Engine.Aggregate(records.Select(r => r.Json));
     }
 
+    /// <summary>Experimental. The decided fields whose suggestions stopped keeping their promise on the scope's settled
+    /// records — see <see cref="LowlineEngine.UnkeptPromises"/>. Empty while every field keeps it. It reads every record of
+    /// the scope, so ask it now and then — once a day, on a page about the form — not at every save. Suggestions go on as
+    /// before; what to do about a field it names is the host's.</summary>
+    public async Task<IReadOnlyList<UnkeptPromise>> UnkeptPromisesAsync(
+        LowlineScope scope, CancellationToken cancellationToken = default)
+    {
+        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
+        var records = await _store.ReadRecordsAsync(scope, cancellationToken).ConfigureAwait(false);
+        return running.Engine.UnkeptPromises(records.Select(r => r.Json));
+    }
+
     /// <summary>Completes when the scope's thresholds, if being chosen again after a save, are chosen and stored — and
     /// fails as that did. Completes at once when nothing is being chosen.</summary>
     public async Task WhenTunedAsync(LowlineScope scope)
