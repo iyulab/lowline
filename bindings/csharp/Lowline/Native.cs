@@ -18,7 +18,7 @@ internal static unsafe partial class Native
     internal const byte SettledByApplication = 1;
 
     /// <summary>The version of the C ABI this binding was built for (<c>LOWLINE_ABI_VERSION</c>).</summary>
-    internal const uint AbiVersion = 7;
+    internal const uint AbiVersion = 8;
 
     private static volatile bool _compatible;
 
@@ -76,6 +76,9 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "lowline_engine_aggregate")]
     internal static partial int EngineAggregate(nint engine, Str records, nuint* resultLen);
+
+    [LibraryImport(Library, EntryPoint = "lowline_engine_unkept")]
+    internal static partial int EngineUnkept(nint engine, Str records, nuint* resultLen);
 
     [LibraryImport(Library, EntryPoint = "lowline_engine_propose")]
     internal static partial int EnginePropose(nint engine, Str id, Str values, Str allowed, nuint* resultLen);

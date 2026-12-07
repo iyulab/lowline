@@ -6,6 +6,21 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Experimental: the engine can say which decided fields' suggestions stopped keeping their promise — of a field's last
+  hundred suggestions whose rightness came back (taken, changed, or held back and checked), fewer were right than the
+  target precision less 0.15. It is what a code list revised without anyone telling the engine looks like: it goes on
+  suggesting by the old meaning, and people keep changing it. A run of unusual records can look the same, so it is a
+  reason to look at the field. Suggestions go on as before, and it does not make the thresholds stale: choosing them again
+  does not mend a changed meaning, forgetting the records settled under the old one does. Rust
+  `gil::Engine::unkept(records)`, answering `gil::Unkept`; C ABI `lowline_engine_unkept`; .NET
+  `LowlineEngine.UnkeptPromises` and `LowlineForms.UnkeptPromisesAsync`, answering `UnkeptPromise`.
+
+### Changed
+
+- The C ABI version is 8. The NuGet package carries the native library that goes with it.
+
 ## [0.13.0] - 2026-12-07
 
 ### Added

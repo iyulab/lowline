@@ -119,6 +119,12 @@ What the answers came to is read from those lines: `Engine::usage` (`LowlineEngi
 without any content, how often an answer was offered, how people settled it (taken, changed, turned down, checked), and
 the precision it realized beside the one it promised.
 
+Whether a field still keeps its promise is asked of the same lines: `Engine::unkept` (`LowlineForms.UnkeptPromisesAsync` in
+.NET; experimental) names each field of whose last hundred judged suggestions fewer were right than the target less 0.15.
+That is how a revised code list shows when nobody told the engine: it goes on suggesting by the old meaning, and people keep
+changing it. A run of unusual records can look the same, so look at the field first. If its values did change meaning,
+forget the records settled under the old one; choosing the thresholds again does not mend it.
+
 A form several people settle can also audit them: `Audit` (off until given a rate) draws a settled record, and the host
 has a second person settle it again with every decided field held back and nothing of the first settlement in view; the
 record keeps its id, comes back with the second person's `settled_by`, and its values are checks. How well each person

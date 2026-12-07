@@ -637,6 +637,24 @@ public sealed record PromiseDisplayUsage
     [JsonPropertyName("hidden_corrected")] public int HiddenCorrected { get; init; }
 }
 
+/// <summary>Experimental. A decided field whose suggestions stopped keeping their promise
+/// (<see cref="LowlineEngine.UnkeptPromises"/>): of its last <see cref="Judged"/> suggestions whose rightness came back,
+/// only <see cref="Right"/> were right.</summary>
+public sealed record UnkeptPromise
+{
+    /// <summary>The field's name.</summary>
+    [JsonPropertyName("field")] public required string Field { get; init; }
+
+    /// <summary>How many of the judged suggestions were right.</summary>
+    [JsonPropertyName("right")] public int Right { get; init; }
+
+    /// <summary>How many suggestions were judged — the field's last ones.</summary>
+    [JsonPropertyName("judged")] public int Judged { get; init; }
+
+    /// <summary>The precision the field's thresholds are chosen to meet.</summary>
+    [JsonPropertyName("targetPrecision")] public double TargetPrecision { get; init; }
+}
+
 /// <summary>What a host may send on about how its answers went (<see cref="LowlineEngine.Aggregate"/>): the usage
 /// counts of its settled records, cut by the ISO week each decision was first settled in and the form version it was
 /// settled on. No value, text, settler or record id is in it; the engine sends it nowhere — whether to share it is the
@@ -743,6 +761,7 @@ public sealed record Staleness(string Reason, JsonElement? Detail = null);
 [JsonSerializable(typeof(List<FieldReport>))]
 [JsonSerializable(typeof(Dictionary<string, AttributeUsage>))]
 [JsonSerializable(typeof(LowlineAggregate))]
+[JsonSerializable(typeof(UnkeptPromise[]))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Attestation))]
 [JsonSerializable(typeof(PriorRefusal))]
