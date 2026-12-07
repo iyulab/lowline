@@ -48,6 +48,9 @@ app.UseStaticFiles();
 // The element, as `npm run bundle` built it in this repository.
 var bundle = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "bindings", "web", "dist", "bundle"));
 app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(bundle), RequestPath = "/element" });
+// The headless entry, as `npm run build` built it: for a page that draws its own form (headless.html).
+var headless = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", "bindings", "web", "dist"));
+app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(headless), RequestPath = "/headless" });
 app.MapLowline("/lowline");
 
 // The sample's own: what the model's answers came to, and — with the stand-in — how it answers.

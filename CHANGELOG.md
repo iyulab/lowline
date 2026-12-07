@@ -8,6 +8,13 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
+- npm `@iyulab/lowline-form/headless`: `FormController` — the order of a record being written, for a host that draws
+  its own form: it asks once typing pauses, drops an answer that comes after a newer one, takes and turns down
+  suggestions, asks the host's model to judge what the records could not answer, and settles with when the record was
+  opened and saved and the order its values arrived in. It reaches the host through a `Transport` — functions, so a host
+  calls its own routes with its own auth (`LowlineClient` is one) — and tells the host what to draw through
+  `subscribe`. `<lowline-form>` now stands on it; changing `data` or `audit` asks again for the record opened anew.
+
 - A field can be answered from thresholds measured on records kept elsewhere — a prior, such as a sample shipped with
   a form — until its own records choose thresholds that stand. Rust `gil::Engine::restore_prior(Prior)` puts one back
   for one decided field and `gil::Engine::prior(field, source)` takes one out of an engine whose own thresholds for the
@@ -24,6 +31,11 @@ All notable changes to this project are written here. The format follows
   npm `Proposal.prior`, `FieldReport.prior` (`PriorPromises`), and the form element says where a displayed promise was
   measured (`Strings.promisePrior`, «right {right} times in 10 like this in {prior}»). A host serving forms through
   .NET `LowlineForms` (`MapLowline`) cannot give a prior yet — it restores the stored tuning only.
+
+### Fixed
+
+- `<lowline-form>` drops a suggestion answer that comes back after a newer one was answered; before, a slow answer to an
+  earlier ask could replace what the form showed for the values typed since.
 
 ### Changed
 
