@@ -47,12 +47,12 @@ All notable changes to this project are written here. The format follows
 - `gil::Engine::report` reports a field answered from a prior as the prior was measured; it is `Some` for an engine
   that has no tuning of its own but uses a prior.
 
-- npm `@iyulab/lowline-form` depends on `@formdown/ui` `^0.29.1` (was `^0.26.1`): a number field in a right-to-left
+- npm `@iyulab/lowline-form` depends on `@formdown/ui` `^0.30.1` (was `^0.26.1`): a number field in a right-to-left
   page reads left to right, and its input carries the `number-input` part; a host's choice can say what its value
   means (`Choice.description`), and clearing a field's error no longer drops another id from its `aria-describedby`;
   a host can give a field's outline its own color (`--formdown-input-border-color`) apart from section and table lines;
-  a focused select shows its value when its choices change, and a field declared `disabled` stays disabled under
-  conditions.
+  a focused select shows its value when its choices change, a field declared `disabled` stays disabled under
+  conditions, and text typed beside a field's «other» choice is the field's value.
 - NuGet `Lowline.Extensions.AI` depends on `Microsoft.Extensions.AI.Abstractions` 11.0.1 (was 11.0.0).
 
 ## [0.12.2] - 2026-11-16
