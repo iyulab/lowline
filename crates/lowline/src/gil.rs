@@ -7,6 +7,7 @@
 
 mod aggregate;
 mod engine;
+mod shared;
 
 pub use aggregate::{Aggregate, Cut, aggregate};
 pub use engine::{Engine, Stale};
@@ -14,6 +15,7 @@ pub use engine::{Engine, Stale};
 /// [`tune`] and [`Engine`] read. With the `serde` feature it reads from and writes to the line's JSON, so a host keeping
 /// its lines needs no dependency on Gil of its own (and none whose version could differ from the one the engine uses).
 pub use gil::schema::Record;
+pub use shared::{FORMAT as SHARED_FORMAT, SharedCounts, SharedCut, share};
 
 use crate::policy::Policy;
 #[cfg(test)]

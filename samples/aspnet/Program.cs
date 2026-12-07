@@ -10,8 +10,10 @@
 // and the priority are suggested at once. Filling from what a person wrote, and judging an owner the records cannot
 // answer (a customer never seen), go through the engine's model over a chat client (Lowline.Extensions.AI). The chat client is a stand-in that answers as the page asks, or a
 // local model server: set LOWLINE_SAMPLE_MODEL_URL (an OpenAI-compatible endpoint such as http://localhost:11434/v1)
-// and LOWLINE_SAMPLE_MODEL. The page shows what the model's answers came to, from the counter the engine's model keeps.
+// and LOWLINE_SAMPLE_MODEL. Set LOWLINE_SAMPLE_COUNTS to a file to have the counts of the finished weeks handed on to it.
+// The page shows what the model's answers came to, from the counter the engine's model keeps.
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using Lowline;
@@ -40,7 +42,18 @@ IChatClient chat = Environment.GetEnvironmentVariable("LOWLINE_SAMPLE_MODEL_URL"
     ? new ChatCompletionsClient(new Uri(url), Environment.GetEnvironmentVariable("LOWLINE_SAMPLE_MODEL") ?? "")
     : standIn;
 var health = new ModelHealth();
-builder.Services.AddLowline(o => o.UseSqlite($"Data Source={database}").UseChatClient(chat).Form("intake", Intake));
+builder.Services.AddLowline(o =>
+{
+    o.UseSqlite($"Data Source={database}").UseChatClient(chat).Form("intake", Intake);
+    // How the suggestions went, handed on once for each week that is over: here to a file, where a host would send it.
+    if (Environment.GetEnvironmentVariable("LOWLINE_SAMPLE_COUNTS") is { Length: > 0 } counts)
+    {
+        o.ShareCounts(
+            scope => scope.Form == "intake" ? "sample" : null,
+            (shared, stopping) => File.WriteAllTextAsync(
+                counts, JsonSerializer.Serialize(shared, LowlineJson.Default.LowlineSharedCounts), stopping));
+    }
+});
 
 var app = builder.Build();
 app.UseDefaultFiles();

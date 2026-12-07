@@ -6,6 +6,21 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A host can hand on how its suggestions went without wiring it by hand, once for each week that is over: .NET
+  `LowlineOptions.ShareCounts(source, receive)` (`LowlineSharing`, and `sharing` of `LowlineForms`). What `receive` takes,
+  `LowlineSharedCounts`, is the aggregate of the finished weeks with the fields and form versions as numbers, the versions
+  of the engine and Gil, and the host's name for the scope; it takes the place of the one before it from the same source.
+  Off unless the host gives it, and off for a scope whose `source` is `null`; the engine opens no connection. A save
+  neither waits for the receiver nor fails by it (`LowlineForms.WhenSharedAsync` waits). `LowlineForms.SharedCountsAsync`
+  and `LowlineEngine.Share` give the counts without handing them on. Rust `gil::share`, `gil::Engine::share`
+  (`gil::SharedCounts`, `gil::SharedCut`, `gil::SHARED_FORMAT`); C ABI `lowline_engine_share`.
+
+### Changed
+
+- The C ABI version is 8 (was 7): a binding of this release needs a library of this release.
+
 ## [0.13.0] - 2026-12-07
 
 ### Added

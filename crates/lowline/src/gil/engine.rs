@@ -393,6 +393,12 @@ impl Engine {
         super::aggregate(records)
     }
 
+    /// The counts of the settled `records` for the weeks over by `now`, to hand on as `source` ([`super::share`]): the
+    /// aggregate with the fields and form versions as numbers. The engine sends nothing anywhere; nothing about it changes.
+    pub fn share(&self, records: &[Record], source: &str, now: i64) -> super::SharedCounts {
+        super::share(records, source, now)
+    }
+
     /// What to show for each decided field of the record `id` that is still open, given its `values` so far — in the
     /// form's order. A decided field that takes one value and already has one is not answered. `allowed` holds, by
     /// field, the choices this person may pick now (the host's permissions and active filters); a field it leaves out

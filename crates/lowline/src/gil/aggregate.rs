@@ -72,13 +72,17 @@ pub fn aggregate(records: &[Record]) -> Aggregate {
 
 /// The ISO 8601 week, as `YYYY-Www`, of `ticks` — 100-nanosecond ticks since the Unix epoch, UTC.
 pub(crate) fn iso_week(ticks: i64) -> String {
-    let days = ticks.div_euclid(10_000_000).div_euclid(86_400);
-    // 1970-01-01 was a Thursday; ISO weekdays run from Monday = 1.
-    let weekday = (days + 3).rem_euclid(7) + 1;
     // The week belongs to the year its Thursday falls in.
-    let thursday = days - weekday + 4;
+    let thursday = monday(ticks) + 3;
     let (year, ordinal) = year_and_ordinal(thursday);
     format!("{year}-W{:02}", ordinal / 7 + 1)
+}
+
+/// The Monday the ISO week of `ticks` starts on, in days since the Unix epoch, UTC.
+pub(crate) fn monday(ticks: i64) -> i64 {
+    let days = ticks.div_euclid(10_000_000).div_euclid(86_400);
+    // 1970-01-01 was a Thursday, three days after a Monday.
+    days - (days + 3).rem_euclid(7)
 }
 
 /// The year of `days` since the Unix epoch and the day's place in it, from 0.

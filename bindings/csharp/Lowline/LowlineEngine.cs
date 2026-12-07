@@ -255,6 +255,24 @@ public sealed unsafe class LowlineEngine : IDisposable
         return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.LowlineAggregate)!;
     }
 
+    /// <summary>The counts of the settled <paramref name="records"/> — as the host stores them — for the ISO weeks over by
+    /// <paramref name="now"/>, to hand on as <paramref name="source"/>: <see cref="Aggregate"/> with each field and form
+    /// version a number. The engine sends it nowhere. Nothing is learned or changed.</summary>
+    public LowlineSharedCounts Share(IEnumerable<string> records, string source, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        var lines = new Utf8(Lines(records));
+        var name = new Utf8(source);
+        nuint length;
+        using var _ = Read();
+        fixed (byte* p = lines.Bytes, n = name.Bytes)
+        {
+            Native.Check(Native.EngineShare(_handle, lines.At(p), name.At(n), Ticks(now), &length));
+        }
+
+        return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.LowlineSharedCounts)!;
+    }
+
     /// <summary>What to show for each decided field of record <paramref name="id"/> that is still open, given its
     /// values so far, in the form's order. <paramref name="allowed"/> holds, by field, the choices this person may pick
     /// now; a field it leaves out may take any value. The record's own saved version is not evidence for itself.
