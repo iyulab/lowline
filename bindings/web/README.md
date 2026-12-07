@@ -38,6 +38,27 @@ hand. Nothing is counted in the browser: the host's engine counts what it is sen
 A host that draws its own form imports `Draft`, `Session` and `LowlineClient` from `@iyulab/lowline-form/headless`,
 which brings in neither Lit nor formdown and registers no element (the package root carries them too, with the element).
 
+`FormController` there keeps the order a form needs — when to ask, which answer still counts, taking, turning down,
+judging, and settling with the record's times — so a host drawing its own form tells it what the person did and draws
+what it says. It reaches the host through functions, so the host's own routes and auth are used:
+
+```ts
+import { FormController, LowlineClient } from '@iyulab/lowline-form/headless'
+
+const form = new FormController({ transport: new LowlineClient('/lowline'), form: 'intake' })
+form.subscribe(({ fieldStates, put }) => draw(fieldStates, put)) // what each field shows; values to put in
+await form.open(recordId, valuesNow())
+onInput(() => form.changed(valuesNow()))
+onPick((field, value) => form.pick(field, value))
+onDecline((field) => form.decline(field))
+onSave(async () => {
+  await myApi.save(valuesNow())                 // the host stores the record its own way
+  await form.settle({ values: valuesNow() })    // then sends the account, with when it was opened and saved
+})
+```
+
+Any object with `propose` and `settle` (and `judge` · `fill` when the host has a model) is a transport.
+
 The package is `@iyulab/lowline-form`, with Lit and formdown as dependencies. A page with no build step takes the one
 file in it that carries both: `dist/bundle/lowline-form.bundle.js`.
 

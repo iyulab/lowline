@@ -14,6 +14,13 @@ All notable changes to this project are written here. The format follows
   `FieldReport.Candidates`, npm `FieldReport.candidates`), and how many independent answers those are worth
   (`effective_answered`, `effectiveAnswered` in JSON and npm, .NET `EffectiveAnswered`) — the number the minimum is
   judged on, fewer than the candidates when checks, which stand for the records they were drawn from, are among them.
+- npm `@iyulab/lowline-form/headless`: `FormController` — the order of a record being written, for a host that draws
+  its own form: it asks once typing pauses, drops an answer that comes after a newer one, takes and turns down
+  suggestions, asks the host's model to judge what the records could not answer, and settles with when the record was
+  opened and saved and the order its values arrived in. It reaches the host through a `Transport` — functions, so a host
+  calls its own routes with its own auth (`LowlineClient` is one) — and tells the host what to draw through
+  `subscribe`. `<lowline-form>` now stands on it; changing `data` or `audit` asks again for the record opened anew.
+
 - A field can be answered from thresholds measured on records kept elsewhere — a prior, such as a sample shipped with
   a form — until its own records choose thresholds that stand. Rust `gil::Engine::restore_prior(Prior)` puts one back
   for one decided field and `gil::Engine::prior(field, source)` takes one out of an engine whose own thresholds for the
@@ -39,6 +46,11 @@ All notable changes to this project are written here. The format follows
   proposal, and npm `Draft.show` and `hold` from what is reported). An earlier release refuses a record line that
   carries `promises_carried`. A host serving forms through
   .NET `LowlineForms` (`MapLowline`) cannot give a prior yet — it restores the stored tuning only.
+
+### Fixed
+
+- `<lowline-form>` drops a suggestion answer that comes back after a newer one was answered; before, a slow answer to an
+  earlier ask could replace what the form showed for the values typed since.
 
 ### Changed
 
@@ -66,12 +78,12 @@ All notable changes to this project are written here. The format follows
   (it kept the blank, which the decider learned as one more value), and a stored line that holds one is learned —
   and thresholds are chosen on it — as settling nothing. A judgement's blank value is left out of what is offered.
 
-- npm `@iyulab/lowline-form` depends on `@formdown/ui` `^0.29.1` (was `^0.26.1`): a number field in a right-to-left
+- npm `@iyulab/lowline-form` depends on `@formdown/ui` `^0.30.1` (was `^0.26.1`): a number field in a right-to-left
   page reads left to right, and its input carries the `number-input` part; a host's choice can say what its value
   means (`Choice.description`), and clearing a field's error no longer drops another id from its `aria-describedby`;
   a host can give a field's outline its own color (`--formdown-input-border-color`) apart from section and table lines;
-  a focused select shows its value when its choices change, and a field declared `disabled` stays disabled under
-  conditions.
+  a focused select shows its value when its choices change, a field declared `disabled` stays disabled under
+  conditions, and text typed beside a field's «other» choice is the field's value.
 - NuGet `Lowline.Extensions.AI` depends on `Microsoft.Extensions.AI.Abstractions` 11.0.1 (was 11.0.0).
 
 ## [0.12.2] - 2026-11-16

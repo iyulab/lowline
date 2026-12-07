@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Lowline sample — a form of its own</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+    label { display: block; margin-top: 1rem; }
+    input, select { display: block; width: 100%; padding: .3rem; font: inherit; }
+    .shows { font-size: 13px; color: #555; min-height: 1.4em; }
+    .shows button { font: inherit; margin: 0 .3rem; }
+  </style>
+</head>
+<body>
+  <h1>Intake, drawn by the page</h1>
+  <p>The same form as <a href="/">the element</a>, drawn here with plain inputs: no element, no Lit, no formdown. The
+    page tells <code>FormController</code> what the person did and draws what it says; it reaches the engine through
+    its own <code>fetch</code>.</p>
+  <form id="form">
+    <label>Customer <input name="customer"></label><div class="shows" data-for="customer"></div>
+    <label>Topic <input name="topic"></label><div class="shows" data-for="topic"></div>
+    <label>Owner <select name="owner"><option></option><option>kim</option><option>lee</option></select></label>
+    <div class="shows" data-for="owner"></div>
+    <label>Priority <select name="priority"><option></option><option>urgent</option><option>routine</option></select></label>
+    <div class="shows" data-for="priority"></div>
+    <p><button type="submit">Save</button> <output id="said"></output></p>
+  </form>
+  <script type="module">
+    import { FormController } from '/headless/headless.js'
+
+    // The page's own routes: here the sample's, called with whatever the page's own auth would add.
+    async function call(route, body) {
+      const response = await fetch(`/lowline/intake/${route}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-sample-caller': 'headless-page' },
+        body: JSON.stringify(body),
+      })
+      if (!response.ok) throw Object.assign(new Error(`${route} answered ${response.status}`), { status: response.status })
+      return response.json()
+    }
+    const transport = {
+      propose: (form, id, values) => call('propose', { id, values }),
+      judge: (form, id, values) => call('judge', { id, values }),
+      settle: (form, id, draft, saved) => call('settle', { id, saved, draft }),
+    }
+
+    const page = document.querySelector('#form')
+    const valuesNow = () =>
+      Object.fromEntries([...new FormData(page)].filter(([, v]) => v !== ''))
+    const form = new FormController({ transport, form: 'intake' })
+    form.subscribe(({ fieldStates, put }) => {
+      for (const [field, value] of Object.entries(put)) page.elements[field].value = value
+      for (const shows of document.querySelectorAll('.shows')) {
+        const field = shows.dataset.for
+        const state = fieldStates[field]
+        shows.replaceChildren()
+        if (!state) continue
+        if (state.note) shows.append(state.note)
+        for (const value of state.suggestions ?? []) {
+          const take = document.createElement('button')
+          take.type = 'button'
+          take.textContent = value
+          take.onclick = () => form.pick(field, value)
+          shows.append(take)
+        }
+        if (state.suggestions?.length) {
+          const no = document.createElement('button')
+          no.type = 'button'
+          no.textContent = state.decline ?? 'Not this'
+          no.onclick = () => form.decline(field)
+          shows.append(no)
+        }
+      }
+    })
+    page.addEventListener('input', () => form.changed(valuesNow()))
+    page.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const settled = await form.settle({ values: valuesNow(), send: true })
+      document.querySelector('#said').textContent = `Saved ${settled.id}.`
+      page.reset()
+      await form.open(crypto.randomUUID(), {})
+    })
+    await form.open(crypto.randomUUID(), {})
+  </script>
+</body>
+</html>
