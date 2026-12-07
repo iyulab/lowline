@@ -21,6 +21,11 @@ export type Layer = 'key' | 'similar' | 'judgement'
 export interface Reported {
   layer?: Layer | null
   promise?: number
+  /**
+   * Where `promise` was measured, when the answer was held to a prior's thresholds — measured on records kept elsewhere:
+   * the record keeps that promise apart from the field's own.
+   */
+  prior?: string
   score?: number
 }
 
@@ -53,7 +58,7 @@ interface Track extends Reported {
  *
  * Written as the engine reads it: `{ opened, fields: { field: { shown, declined, held } } }`, and — only what was
  * reported — `opened_at`, `saved_at` (milliseconds on one steady clock), `arrival` (the fields in the order their values
- * arrived), `by` and `batch`, and in a field `layer`, `promise`, `score`, `promise_shown`, `at` and `withheld`.
+ * arrived), `by` and `batch`, and in a field `layer`, `promise`, `prior`, `score`, `promise_shown`, `at` and `withheld`.
  */
 export class Draft {
   readonly opened: Values
@@ -150,11 +155,13 @@ export class Draft {
     this.batch = id
   }
 
-  private report(track: Track, { layer, promise, score }: Reported): void {
+  private report(track: Track, { layer, promise, prior, score }: Reported): void {
     if (layer) track.layer = layer
     else delete track.layer
     if (promise !== undefined) track.promise = promise
     else delete track.promise
+    if (promise !== undefined && prior !== undefined) track.prior = prior
+    else delete track.prior
     if (score !== undefined) track.score = score
     else delete track.score
   }

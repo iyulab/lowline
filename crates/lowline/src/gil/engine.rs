@@ -9,7 +9,8 @@ use gil::schema::{AttributePolicy, AttributeRole, Record, Schema};
 use gil::tuning::Tuning;
 
 use super::{
-    FieldReport, Prior, PriorPromises, Tune, Tuned, annotate, proposal, record, schema, tune,
+    FieldReport, Prior, PriorPromises, PriorRefused, Tune, Tuned, annotate, proposal, record,
+    schema, tune,
 };
 use crate::proposal::{Layer, Proposal};
 use crate::provenance::{Attestation, Draft, Fit, Origin, SettledBy, Settlement, SettlementKind};
@@ -79,6 +80,9 @@ pub enum Stale {
     Untuned,
     /// The tuning no longer stands, for the reason Gil gives.
     Tuning(gil::tuning::Stale),
+    /// The tuning was chosen under other settings than the engine's ([`Tune`]) where Gil does not look — this crate's
+    /// own settings, or the checks a field is counted differently after — or by a release that did not keep them.
+    Tune,
 }
 
 impl Engine {
@@ -147,8 +151,26 @@ impl Engine {
 
     /// Learns settled `records` — the stored ones at start-up, or ones settled elsewhere since. A record whose id was
     /// learned before replaces what that one taught.
+    ///
+    /// A decided field a record holds as white space alone settled nothing, and is learned as not settled: lines stored
+    /// before this crate kept blanks out of the records it writes may hold one.
     pub fn learn(&mut self, records: &[Record]) {
-        self.decider.rebuild(&self.schema, records);
+        let learned: Vec<_> = records
+            .iter()
+            .map(|r| super::without_blanks(&self.schema, r))
+            .collect();
+        if learned
+            .iter()
+            .all(|r| matches!(r, std::borrow::Cow::Borrowed(_)))
+        {
+            self.decider.rebuild(&self.schema, records);
+        } else {
+            let owned: Vec<Record> = learned
+                .into_iter()
+                .map(std::borrow::Cow::into_owned)
+                .collect();
+            self.decider.rebuild(&self.schema, &owned);
+        }
         self.learned.extend(records.iter().map(|r| r.id.clone()));
     }
 
@@ -201,34 +223,30 @@ impl Engine {
     /// and in each proposal. [`Engine::stale`] and [`Engine::choose`] do not read it: the engine's own thresholds are
     /// chosen as if there were none.
     ///
-    /// The error says why it was not put back: measured with another version of Gil, for a field the form does not
-    /// decide, or keyed on fields the form does not have.
-    pub fn restore_prior(&mut self, prior: Prior) -> Result<(), String> {
-        if prior.gil != gil::tuning::VERSION {
-            return Err(format!(
-                "the prior for '{}' was measured with Gil {}; this engine answers with {}",
-                prior.field,
-                prior.gil,
-                gil::tuning::VERSION
-            ));
+    /// The error says why it was not put back ([`PriorRefused`]): measured on another score scale, for a field the
+    /// form does not decide, or keyed on fields the form does not have.
+    pub fn restore_prior(&mut self, prior: Prior) -> Result<(), PriorRefused> {
+        if prior.scale != gil::tuning::SCALE {
+            return Err(PriorRefused::Scale {
+                field: prior.field,
+                measured: prior.scale,
+                current: gil::tuning::SCALE,
+            });
         }
         let mut attributes = self.base.attributes().to_vec();
         let Some(attribute) = attributes
             .iter_mut()
             .find(|a| a.name == prior.field && a.role == AttributeRole::Decided)
         else {
-            return Err(format!(
-                "the form does not decide '{}', which the prior is for",
-                prior.field
-            ));
+            return Err(PriorRefused::NotDecided { field: prior.field });
         };
         prior.put_on(attribute);
-        Schema::new(self.base.name(), attributes).map_err(|why| {
-            format!(
-                "the prior for '{}' does not fit the form: {why}",
-                prior.field
-            )
-        })?;
+        if let Err(why) = Schema::new(self.base.name(), attributes) {
+            return Err(PriorRefused::DoesNotFit {
+                field: prior.field,
+                why: why.to_string(),
+            });
+        }
         self.priors.insert(prior.field.clone(), prior);
         self.answer_with();
         Ok(())
@@ -252,7 +270,7 @@ impl Engine {
             |choice: &Option<gil::replay::ThresholdChoice>| choice.as_ref().map(|c| c.promise);
         Some(Prior {
             field: field.to_owned(),
-            gil: tuned.tuning.version.clone(),
+            scale: tuned.tuning.scale,
             key_fields: attribute.key_fields.clone(),
             key_concentrations: attribute.key_concentrations.clone(),
             key_threshold: attribute.key_threshold,
@@ -321,16 +339,24 @@ impl Engine {
         self.reports = (self.tuned.is_some() || used).then_some(reports);
     }
 
-    /// Why the thresholds should be chosen again, or `None` while they stand: none chosen yet, or Gil's reason — another
-    /// version of it, a changed form, or the learned records grown or shrunk by a tenth since the choice.
+    /// Why the thresholds should be chosen again, or `None` while they stand: none chosen yet; Gil's reason — another
+    /// version of it, a changed form, settings it was asked with, or the learned records grown or shrunk by a tenth
+    /// since the choice; or, where Gil finds none, settings of the engine's own that differ from the ones the tuning was
+    /// chosen under ([`Stale::Tune`]).
     pub fn stale(&self) -> Option<Stale> {
-        match &self.tuned {
-            None => Some(Stale::Untuned),
-            Some(tuned) => tuned
-                .tuning
-                .stale(&self.base, self.settled())
-                .map(Stale::Tuning),
+        let tuned = match &self.tuned {
+            None => return Some(Stale::Untuned),
+            Some(tuned) => tuned,
+        };
+        if let Some(stale) = tuned.tuning.stale(
+            &self.base,
+            self.settled(),
+            &self.tune.asked(),
+            self.tune.rule,
+        ) {
+            return Some(Stale::Tuning(stale));
         }
+        (tuned.tune != Some(self.tune)).then_some(Stale::Tune)
     }
 
     /// Chooses the decided fields' thresholds again on the settled `records` — all of them, as the host stores them —
@@ -655,7 +681,13 @@ impl Engine {
             }
             None => ranked,
         };
-        let answer = self.decider.offer_external(&lookup, ranked);
+        // A blank value is no answer: Gil refuses one.
+        let ranked: Vec<ExternalCandidate> = ranked
+            .iter()
+            .filter(|candidate| !candidate.value.trim().is_empty())
+            .cloned()
+            .collect();
+        let answer = self.decider.offer_external(&lookup, &ranked);
         Some(self.promised(
             proposal(resolved, &answer, allowed.get(field).map(Vec::as_slice)),
             None,
@@ -732,7 +764,7 @@ impl Engine {
             .fields
             .iter()
             .filter(|f| f.role == Role::Decided)
-            .filter(|f| saved.get(&f.field.name).is_some_and(|v| !v.is_empty()))
+            .filter(|f| saved.get(&f.field.name).is_some_and(|v| !v.is_blank()))
             .map(|f| {
                 let name = &f.field.name;
                 let probability = checks.get(name).copied();
@@ -842,7 +874,7 @@ impl Engine {
             };
             if let Some(outside) = texts
                 .iter()
-                .find(|t| !t.is_empty() && !field.choices.contains(t))
+                .find(|t| !t.trim().is_empty() && !field.choices.contains(t))
             {
                 return Err(format!(
                     "record '{id}' has '{outside}' for '{name}', which is none of its choices"

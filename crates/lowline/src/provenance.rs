@@ -248,6 +248,13 @@ struct Track {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     promise: Option<f64>,
+    /// Where `promise` was measured, when the suggestion was held to a prior's thresholds ([`Proposal::prior`]) — measured
+    /// on records kept elsewhere. The record keeps the promise apart as carried (Gil's `promises_carried`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    prior: Option<String>,
     /// The score a judgement from outside the records gave the suggestion shown (or held back), on its own scale, when
     /// the host reported it.
     #[cfg_attr(
@@ -366,7 +373,7 @@ impl Draft {
             opened: values
                 .into_iter()
                 .map(|(field, value)| (field.into(), value))
-                .filter(|(_, value)| !value.is_empty())
+                .filter(|(_, value)| !value.is_blank())
                 .collect(),
             ..Self::default()
         }
@@ -385,6 +392,7 @@ impl Draft {
         track.withheld = None;
         track.layer = None;
         track.promise = None;
+        track.prior = None;
         track.score = None;
     }
 
@@ -398,6 +406,7 @@ impl Draft {
         let track = self.fields.entry(proposal.field.clone()).or_default();
         track.layer = proposal.layer;
         track.promise = proposal.promise;
+        track.prior = proposal.promise.and(proposal.prior.clone());
         track.score = proposal.score;
         true
     }
@@ -420,6 +429,7 @@ impl Draft {
         track.withheld = None;
         track.layer = None;
         track.promise = None;
+        track.prior = None;
         track.score = None;
         track.promise_shown = None;
     }
@@ -439,6 +449,7 @@ impl Draft {
         track.withheld = Some(suggestion);
         track.layer = proposal.layer;
         track.promise = proposal.promise;
+        track.prior = proposal.promise.and(proposal.prior.clone());
         track.score = proposal.score;
         true
     }
@@ -553,6 +564,14 @@ impl Draft {
         self.fields.get(field).and_then(|track| track.promise)
     }
 
+    /// Where the promise reported for the answer in view for the field was measured, when it was a prior's — measured on
+    /// records kept elsewhere ([`Proposal::prior`]).
+    pub fn prior(&self, field: &str) -> Option<&str> {
+        self.fields
+            .get(field)
+            .and_then(|track| track.prior.as_deref())
+    }
+
     /// Whether the promise of the suggestion shown for the field was displayed, when reported.
     pub fn promise_shown(&self, field: &str) -> Option<PromiseShown> {
         self.fields.get(field).and_then(|track| track.promise_shown)
@@ -665,7 +684,7 @@ impl Draft {
         decided
             .into_iter()
             .filter_map(|field| {
-                self.settle_field(field, saved.get(field).filter(|v| !v.is_empty()), by)
+                self.settle_field(field, saved.get(field).filter(|v| !v.is_blank()), by)
             })
             .collect()
     }

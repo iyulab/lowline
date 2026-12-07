@@ -419,6 +419,15 @@ public sealed record FieldReport
     /// <summary>How many lookups the replay of values settled alongside made.</summary>
     [JsonPropertyName("lookups")] public int Lookups { get; init; }
 
+    /// <summary>How many of those lookups found a candidate at any score: the most a threshold could answer.</summary>
+    [JsonPropertyName("candidates")] public int Candidates { get; init; }
+
+    /// <summary>How many independent answers those candidates are worth — what the minimum number of answers is judged
+    /// on, so while <see cref="Closest"/> is <c>null</c> it says how far the records came toward it. The same as
+    /// <see cref="Candidates"/> while every answer weighs the same; fewer with checks among them. 0 when no lookup found
+    /// a candidate.</summary>
+    [JsonPropertyName("effectiveAnswered")] public double EffectiveAnswered { get; init; }
+
     /// <summary>The threshold at which values settled alongside answer; <c>null</c> while none was right often enough.
     /// </summary>
     [JsonPropertyName("key")] public ThresholdChoice? Key { get; init; }
@@ -554,6 +563,20 @@ public sealed record AttributeUsage
     /// <summary>The weighted count of answers whose rightness is known.</summary>
     [JsonPropertyName("judged_weight")] public double JudgedWeight { get; init; }
 
+    /// <summary>Of the answers made under a promise, those whose promise was measured on records kept elsewhere — a
+    /// prior's (<see cref="Proposal.Prior"/>): what was measured on this store's own records is the whole less
+    /// these.</summary>
+    [JsonPropertyName("carried_promised")] public int CarriedPromised { get; init; }
+
+    /// <summary>The sum of those promises.</summary>
+    [JsonPropertyName("carried_promise_sum")] public double CarriedPromiseSum { get; init; }
+
+    /// <summary>The weighted count of those answers that were right.</summary>
+    [JsonPropertyName("carried_right_weight")] public double CarriedRightWeight { get; init; }
+
+    /// <summary>The weighted count of those answers whose rightness is known.</summary>
+    [JsonPropertyName("carried_judged_weight")] public double CarriedJudgedWeight { get; init; }
+
     /// <summary>Decisions whose first settlement was a check — the answer held back, never shown: counted once each,
     /// without weight.</summary>
     [JsonPropertyName("first_checks")] public int FirstChecks { get; init; }
@@ -585,6 +608,13 @@ public sealed record AttributeUsage
 
     /// <summary>The mean promise of the answers made under one; <c>null</c> when none was.</summary>
     [JsonIgnore] public double? Promise => Promised > 0 ? PromiseSum / Promised : null;
+
+    /// <summary>The mean promise of the answers made under one measured elsewhere; <c>null</c> when none was.</summary>
+    [JsonIgnore] public double? CarriedPromise => CarriedPromised > 0 ? CarriedPromiseSum / CarriedPromised : null;
+
+    /// <summary>The precision the answers made under a promise measured elsewhere realized, among those whose rightness
+    /// is known; <c>null</c> when none is.</summary>
+    [JsonIgnore] public double? CarriedRealized => CarriedJudgedWeight > 0 ? CarriedRightWeight / CarriedJudgedWeight : null;
 }
 
 /// <summary>Accepts and corrections of the answers whose promise was drawn to be displayed with one probability
@@ -656,6 +686,42 @@ public sealed record Attestation
     [JsonPropertyName("held")] public IReadOnlyDictionary<string, double>? Held { get; init; }
 }
 
+/// <summary>Why <see cref="LowlineEngine.RestorePrior"/> did not put a prior back — nothing changed. A host shows the
+/// person which it was in its own words: <see cref="Kind"/> says it, the other members name what to show beside
+/// it.</summary>
+public sealed record PriorRefusal
+{
+    /// <summary>Which refusal it is.</summary>
+    [JsonPropertyName("kind")] public required PriorRefusalKind Kind { get; init; }
+
+    /// <summary>The field the prior was for.</summary>
+    [JsonPropertyName("field")] public required string Field { get; init; }
+
+    /// <summary>For <see cref="PriorRefusalKind.Scale"/>: the score scale it was measured on (0: not recorded).</summary>
+    [JsonPropertyName("measured")] public uint? Measured { get; init; }
+
+    /// <summary>For <see cref="PriorRefusalKind.Scale"/>: the score scale this engine scores on.</summary>
+    [JsonPropertyName("current")] public uint? Current { get; init; }
+
+    /// <summary>For <see cref="PriorRefusalKind.DoesNotFit"/>: what the form could not take, in the engine's words.</summary>
+    [JsonPropertyName("why")] public string? Why { get; init; }
+}
+
+/// <summary>Which of the reasons a prior was not put back (<see cref="PriorRefusal"/>).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PriorRefusalKind>))]
+public enum PriorRefusalKind
+{
+    /// <summary>Measured on another score scale than this engine's decider scores on: its thresholds would be read on
+    /// scores that mean something else. A sample measured again with this engine's decider is put back.</summary>
+    [JsonStringEnumMemberName("scale")] Scale,
+
+    /// <summary>For a field the form does not decide — one it does not have, or one a person fills in.</summary>
+    [JsonStringEnumMemberName("notDecided")] NotDecided,
+
+    /// <summary>For a field the form decides, but keyed on fields the form does not have.</summary>
+    [JsonStringEnumMemberName("doesNotFit")] DoesNotFit,
+}
+
 /// <summary>Why an engine's thresholds should be chosen again.</summary>
 public sealed record Staleness(string Reason, JsonElement? Detail = null);
 
@@ -679,4 +745,5 @@ public sealed record Staleness(string Reason, JsonElement? Detail = null);
 [JsonSerializable(typeof(LowlineAggregate))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Attestation))]
+[JsonSerializable(typeof(PriorRefusal))]
 public sealed partial class LowlineJson : JsonSerializerContext;

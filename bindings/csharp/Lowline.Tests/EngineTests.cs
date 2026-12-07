@@ -288,6 +288,12 @@ public sealed class EngineTests
         restarted.Stale.Should().BeNull();
         restarted.Propose("new", new Dictionary<string, FieldValue> { ["customer"] = "Beta" })
             .Should().BeEquivalentTo(shown);
+
+        // A setting of the engine's own that Gil does not compare still makes the stored tuning one to choose again.
+        using var retuned = LowlineEngine.Create(Intake.Replace("\"name\": \"intake\",", "\"name\": \"intake\", \"tune\": { \"typedLongest\": 1 },"));
+        retuned.Learn([.. stored.Select(r => r.Json), saved.Json]);
+        retuned.Restore(tuning);
+        retuned.Stale.Should().Be(new Staleness("tune"));
     }
 
     [Fact]
@@ -301,7 +307,7 @@ public sealed class EngineTests
         using var fresh = LowlineEngine.Create(Intake);
         fresh.Prior("owner", "none").Should().BeNull("no thresholds of its own to give");
         fresh.Learn(Alternating(4).Select(r => r.Json));
-        fresh.RestorePrior(prior!);
+        fresh.RestorePrior(prior!).Should().BeNull("put back");
         var shown = fresh.Propose("new", new Dictionary<string, FieldValue> { ["customer"] = "Acme" });
         shown[0].Suggestion!.Value.Should().Be("kim");
         shown[0].Prior.Should().Be("40 sample records");
@@ -310,13 +316,31 @@ public sealed class EngineTests
         fresh.Report![0].Prior!.Records.Should().Be(40);
         fresh.Stale.Should().Be(new Staleness("untuned"), "the prior is not the engine's own tuning");
 
+        // Taken, the prior's promise is kept apart on the record and counted apart.
+        var taken = "{ \"fields\": { \"owner\": { \"shown\": { \"value\": \"kim\" }, \"layer\": \"key\", "
+            + "\"promise\": 0.9, \"prior\": \"40 sample records\" } } }";
+        var acme = new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = "kim" };
+        var record = fresh.Settle("taken", acme, taken, SettledBy.Person, Start).Json;
+        JsonNode.Parse(record)!["promises_carried"]!.AsArray().Select(n => (string)n!).Should().Equal("owner");
+        var usage = fresh.Usage([record])["owner"];
+        (usage.Promised, usage.CarriedPromised, usage.CarriedPromise).Should().Be((1, 1, 0.9));
+
         fresh.Tune(Alternating(40).Select(r => r.Json));
         fresh.Propose("new", new Dictionary<string, FieldValue> { ["customer"] = "Acme" })[0].Prior.Should().BeNull();
 
         var other = JsonNode.Parse(prior!)!;
-        other["gil"] = "0.0.1";
-        var refused = () => fresh.RestorePrior(other.ToJsonString());
-        refused.Should().Throw<ArgumentException>().WithMessage("*Gil 0.0.1*");
+        var scale = (uint)JsonNode.Parse(prior!)!["scale"]!;
+        other["scale"] = scale + 1;
+        fresh.RestorePrior(other.ToJsonString()).Should().BeEquivalentTo(new PriorRefusal
+        {
+            Kind = PriorRefusalKind.Scale, Field = "owner", Measured = scale + 1, Current = scale,
+        });
+        other["scale"] = scale;
+        other["field"] = "customer";
+        fresh.RestorePrior(other.ToJsonString())!.Kind.Should().Be(PriorRefusalKind.NotDecided);
+
+        var unreadable = () => fresh.RestorePrior("{\"field\": 1}");
+        unreadable.Should().Throw<ArgumentException>();
     }
 
     [Fact]

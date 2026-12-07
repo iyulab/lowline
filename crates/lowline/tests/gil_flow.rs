@@ -166,6 +166,116 @@ fn thresholds_are_chosen_on_the_records_and_chosen_again_when_they_grow() {
 }
 
 #[test]
+fn a_tuning_chosen_under_other_settings_is_chosen_again() {
+    let form = Form {
+        fields: vec![
+            Field::new("customer", FieldKind::Text),
+            Field::choice("owner", ["kim", "lee"]),
+        ],
+    };
+    let fields = form.resolve(Inference::ClosedChoices).unwrap();
+    let mut intake = Engine::new("intake", fields.clone(), engine::Tune::default()).unwrap();
+    let records = alternating(&intake, 40);
+    let tuned = intake.tune(&records).clone();
+
+    let restarted = |tune: engine::Tune| {
+        let mut engine = Engine::new("intake", fields.clone(), tune).unwrap();
+        engine.learn(&records);
+        engine.restore(Some(tuned.clone()));
+        engine.stale()
+    };
+    assert_eq!(restarted(engine::Tune::default()), None);
+    let choice = Some(Stale::Tuning(gil::tuning::Stale::Choice));
+    let fewer = engine::Tune {
+        minimum_answered: 5,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted(fewer), choice);
+    let settled = engine::Tune {
+        counting: engine::Counting::Settled,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted(settled), choice);
+    // Settings of this crate's own, and the checks a field is counted differently after, are not ones Gil compares:
+    // the engine compares them itself.
+    let tune = Some(Stale::Tune);
+    let typed = engine::Tune {
+        typed_longest: 1,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted(typed), tune);
+    let similar = engine::Tune {
+        similar_minimum_answered: 10.0,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted(similar), tune);
+    let until = |checks| engine::Tune {
+        counting: engine::Counting::SettledUntilChecked { checks },
+        ..engine::Tune::default()
+    };
+    let mut tuned_until = Engine::new("intake", fields.clone(), until(5)).unwrap();
+    let chosen_until = tuned_until.tune(&records).clone();
+    let restarted_until = |tune: engine::Tune| {
+        let mut engine = Engine::new("intake", fields.clone(), tune).unwrap();
+        engine.learn(&records);
+        engine.restore(Some(chosen_until.clone()));
+        engine.stale()
+    };
+    assert_eq!(restarted_until(until(5)), None);
+    assert_eq!(restarted_until(until(20)), tune);
+    // Gil cannot tell `Settled` from `SettledUntilChecked` on a field with no checks yet; the engine can.
+    let settled = engine::Tune {
+        counting: engine::Counting::Settled,
+        ..engine::Tune::default()
+    };
+    assert_eq!(restarted_until(settled), tune);
+    // A tuning stored by a release that did not keep its settings is chosen again, once.
+    let mut unkept = tuned.clone();
+    unkept.tune = None;
+    let mut engine = Engine::new("intake", fields.clone(), engine::Tune::default()).unwrap();
+    engine.learn(&records);
+    engine.restore(Some(unkept));
+    assert_eq!(engine.stale(), tune);
+    let again = engine.tune(&records).clone();
+    assert_eq!(again.tune, Some(engine::Tune::default()));
+    assert_eq!(engine.stale(), None);
+}
+
+#[test]
+fn a_decided_field_held_as_white_space_settles_nothing() {
+    let form = Form {
+        fields: vec![
+            Field::new("customer", FieldKind::Text),
+            Field::choice("owner", ["kim", "lee"]),
+        ],
+    };
+    let fields = form.resolve(Inference::ClosedChoices).unwrap();
+    let mut intake = Engine::new("intake", fields, engine::Tune::default()).unwrap();
+
+    // Saved now: the record keeps no value and no settlement for it.
+    let blank = saved(&[("customer", "Acme"), ("owner", "  ")]);
+    let stored = intake
+        .settle("new", &blank, &Draft::new(), SettledBy::Person, 0)
+        .unwrap();
+    assert!(!stored.values.contains_key("owner"));
+    assert!(!stored.settlements.contains_key("owner"));
+
+    // A line stored before blanks were kept out is learned as settling nothing, not refused.
+    let mut old = stored.clone();
+    old.id = "old".to_owned();
+    old.values.insert("owner".to_owned(), " ".to_owned());
+    old.settlements
+        .insert("owner".to_owned(), gil::schema::SettlementKind::Enter);
+    intake.learn(std::slice::from_ref(&old));
+    assert_eq!(intake.settled(), 2);
+    // Nor refused when the thresholds are chosen on it.
+    let lines = [stored, old];
+    let chosen = intake.choose(&lines);
+    assert_eq!(chosen.tuning.settled, 2);
+    intake.tune(&lines);
+}
+
+#[test]
 fn a_tuning_naming_a_field_the_form_dropped_is_not_put_back() {
     let form = |clue: &str| Form {
         fields: vec![
@@ -745,4 +855,49 @@ fn a_tuning_stored_before_the_decider_gained_settings_is_read_and_put_back() {
     restarted.restore(Some(tuned_before));
     assert_eq!(restarted.stale(), None);
     assert_eq!(restarted.propose("new", &typed, &BTreeMap::new()), shown);
+}
+
+#[test]
+fn below_the_minimum_the_report_says_how_many_lookups_found_an_answer() {
+    let form = Form {
+        fields: vec![
+            Field::new("customer", FieldKind::Text),
+            Field::choice("owner", ["kim", "lee"]),
+        ],
+    };
+    let fields = form.resolve(Inference::ClosedChoices).unwrap();
+    let mut intake = Engine::new("intake", fields, engine::Tune::default()).unwrap();
+    // Eight records: Acme's and Beta's first are unseen, so six of the seven lookups find a value — short of ten.
+    let records = alternating(&intake, 8);
+    let report = intake.tune(&records).report[0].clone();
+    assert_eq!(report.lookups, 7);
+    assert_eq!((report.key, report.closest), (None, None));
+    assert!(report.candidates < engine::Tune::default().minimum_answered);
+    assert_eq!(report.candidates, 6);
+    assert_eq!(report.effective_answered, 6.0);
+
+    // Ten candidates, the last a check drawn one time in twenty: it stands for twenty records, so together they are
+    // worth about two answers (29² ÷ 409), not the ten the count would say.
+    let mut records = alternating(&intake, 11);
+    let values = saved(&[("customer", "Beta"), ("owner", "lee")]);
+    let mut draft = Draft::new();
+    draft.hold("owner", 0.05);
+    let settled = draft.settle(["owner"], &values, SettledBy::Person);
+    records.push(engine::record(
+        "check",
+        intake.fields(),
+        &values,
+        &settled,
+        11,
+    ));
+    let report = intake.tune(&records).report[0].clone();
+    assert_eq!((report.candidates, report.checks), (10, 1));
+    assert_eq!((report.key, report.closest), (None, None));
+    assert!((report.effective_answered - 841.0 / 409.0).abs() < 1e-9);
+
+    // Past the minimum, the count stays: every answered lookup is among them.
+    let records = alternating(&intake, 40);
+    let report = intake.tune(&records).report[0].clone();
+    let key = report.key.expect("the records back each owner");
+    assert!(key.answered <= report.candidates && report.candidates <= report.lookups);
 }
