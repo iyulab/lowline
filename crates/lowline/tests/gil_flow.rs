@@ -29,7 +29,7 @@ fn a_record_is_answered_shown_settled_and_learned_from() {
 
     // A new record for a known customer: the owner is answered and shown.
     let typed = saved(&[("customer", "Acme")]);
-    let shown = intake.propose("new", &typed, &BTreeMap::new());
+    let shown = intake.propose("new", &typed, &BTreeMap::new()).unwrap();
     let suggestion = shown[0].suggestion.clone().expect("the records back kim");
     assert_eq!(suggestion.value, "kim");
     assert!(shown[0].prefill);
@@ -113,7 +113,7 @@ fn thresholds_are_chosen_on_the_records_and_chosen_again_when_they_grow() {
     assert_eq!(intake.stale(), Some(Stale::Untuned));
     let typed = saved(&[("customer", "Beta")]);
     assert_eq!(
-        intake.propose("new", &typed, &BTreeMap::new())[0].suggestion,
+        intake.propose("new", &typed, &BTreeMap::new()).unwrap()[0].suggestion,
         None
     );
 
@@ -129,7 +129,7 @@ fn thresholds_are_chosen_on_the_records_and_chosen_again_when_they_grow() {
     assert_eq!(report.lookups, 39);
     assert_eq!(report.chosen_on, 40);
     assert_eq!(intake.stale(), None);
-    let shown = intake.propose("new", &typed, &BTreeMap::new());
+    let shown = intake.propose("new", &typed, &BTreeMap::new()).unwrap();
     assert_eq!(
         shown[0].suggestion.as_ref().map(|s| s.value.as_str()),
         Some("lee")
@@ -162,7 +162,10 @@ fn thresholds_are_chosen_on_the_records_and_chosen_again_when_they_grow() {
         restarted.schema().attributes()[1].key_threshold,
         intake.schema().attributes()[1].key_threshold
     );
-    assert_eq!(restarted.propose("new", &typed, &BTreeMap::new()), shown);
+    assert_eq!(
+        restarted.propose("new", &typed, &BTreeMap::new()).unwrap(),
+        shown
+    );
 }
 
 #[test]
@@ -314,7 +317,7 @@ fn a_value_this_person_may_not_pick_is_not_suggested() {
 
     let typed = saved(&[("customer", "Acme")]);
     let allowed = BTreeMap::from([("owner".to_owned(), vec!["lee".to_owned()])]);
-    let shown = intake.propose("new", &typed, &allowed);
+    let shown = intake.propose("new", &typed, &allowed).unwrap();
     assert_eq!(shown[0].suggestion, None);
     assert_eq!(shown[0].abstain, Some(lowline::Abstain::NotAllowed));
 }
@@ -455,7 +458,7 @@ fn a_judgement_the_records_asked_for_is_offered_back_and_settled_as_an_answer() 
 
     // Nothing learned yet: the owner is not answered, and the records say what a judgement would read.
     let typed = saved(&[("customer", "Gamma")]);
-    let shown = intake.propose("new", &typed, &BTreeMap::new());
+    let shown = intake.propose("new", &typed, &BTreeMap::new()).unwrap();
     assert_eq!(shown[0].abstain, Some(lowline::Abstain::NeedsJudgement));
     assert_eq!(shown[0].asks, [("customer".to_owned(), "Gamma".to_owned())]);
 
@@ -473,6 +476,7 @@ fn a_judgement_the_records_asked_for_is_offered_back_and_settled_as_an_answer() 
             "owner",
             &[judged("lee", true)],
         )
+        .unwrap()
         .expect("the owner is decided and open");
     let suggestion = offered
         .suggestion
@@ -507,6 +511,7 @@ fn a_judgement_the_records_asked_for_is_offered_back_and_settled_as_an_answer() 
             "owner",
             &[judged("park", true)],
         )
+        .unwrap()
         .unwrap();
     assert!(outside.suggestion.is_none());
     let unsure = intake
@@ -517,6 +522,7 @@ fn a_judgement_the_records_asked_for_is_offered_back_and_settled_as_an_answer() 
             "owner",
             &[judged("kim", false)],
         )
+        .unwrap()
         .unwrap();
     assert!(unsure.suggestion.is_none());
 
@@ -524,16 +530,19 @@ fn a_judgement_the_records_asked_for_is_offered_back_and_settled_as_an_answer() 
     assert!(
         intake
             .offer("next", &other, &BTreeMap::new(), "customer", &[])
+            .unwrap()
             .is_none()
     );
     assert!(
         intake
             .offer("next", &values, &BTreeMap::new(), "owner", &[])
+            .unwrap()
             .is_none()
     );
     assert!(
         intake
             .offer("next", &other, &BTreeMap::new(), "nowhere", &[])
+            .unwrap()
             .is_none()
     );
 }
@@ -559,6 +568,7 @@ fn a_judgement_changes_nothing_where_the_records_have_evidence() {
     }];
     let offered = intake
         .offer("new", &typed, &BTreeMap::new(), "owner", &judged)
+        .unwrap()
         .unwrap();
     assert_eq!(offered.suggestion.unwrap().value, "kim");
     assert_eq!(offered.layer, Some(lowline::Layer::Key));
@@ -587,7 +597,7 @@ fn a_record_forgotten_answers_as_if_it_had_never_been_learned() {
     intake.learn(&gamma);
     let asked = saved(&[("customer", "Gamma")]);
     assert!(
-        intake.propose("new", &asked, &BTreeMap::new())[0]
+        intake.propose("new", &asked, &BTreeMap::new()).unwrap()[0]
             .suggestion
             .is_some()
     );
@@ -599,13 +609,13 @@ fn a_record_forgotten_answers_as_if_it_had_never_been_learned() {
     never.restore(Some(tuned));
     assert_eq!(intake.settled(), 40);
     assert_eq!(
-        intake.propose("new", &asked, &BTreeMap::new()),
-        never.propose("new", &asked, &BTreeMap::new())
+        intake.propose("new", &asked, &BTreeMap::new()).unwrap(),
+        never.propose("new", &asked, &BTreeMap::new()).unwrap()
     );
     let acme = saved(&[("customer", "Acme")]);
     assert_eq!(
-        intake.propose("new", &acme, &BTreeMap::new()),
-        never.propose("new", &acme, &BTreeMap::new())
+        intake.propose("new", &acme, &BTreeMap::new()).unwrap(),
+        never.propose("new", &acme, &BTreeMap::new()).unwrap()
     );
 }
 
@@ -714,11 +724,13 @@ fn fields_settled_together_are_shown_together_or_not_at_all() {
     let none = BTreeMap::new();
 
     // Both sure: both shown.
-    let beta = intake.propose(
-        "b",
-        &saved(&[("customer", "Beta"), ("site", "west")]),
-        &none,
-    );
+    let beta = intake
+        .propose(
+            "b",
+            &saved(&[("customer", "Beta"), ("site", "west")]),
+            &none,
+        )
+        .unwrap();
     assert_eq!(beta.iter().filter(|p| p.suggestion.is_some()).count(), 2);
     assert!(beta.iter().all(|p| p.together.as_deref() == Some("assign")));
     // Drawn to be checked, the owner's answer is held back, and the team's with it: a person settling the owner with
@@ -731,7 +743,7 @@ fn fields_settled_together_are_shown_together_or_not_at_all() {
 
     // The team unsure: the sure owner is held back with it, naming the field that held it.
     let acme = saved(&[("customer", "Acme"), ("site", "east")]);
-    let shown = intake.propose("a", &acme, &none);
+    let shown = intake.propose("a", &acme, &none).unwrap();
     let owner = shown.iter().find(|p| p.field == "owner").unwrap();
     assert_eq!(owner.suggestion, None);
     assert!(!owner.prefill);
@@ -743,12 +755,13 @@ fn fields_settled_together_are_shown_together_or_not_at_all() {
     // Asked for alone, untyped, the owner says the same.
     let alone = intake
         .propose_field("a", &acme, &none, "owner", None)
+        .unwrap()
         .unwrap();
     assert_eq!(alone.abstain, Some(lowline::Abstain::Together));
 
     // Once the person has settled the team, the group is the owner alone: shown.
     let typed = saved(&[("customer", "Acme"), ("site", "east"), ("team", "y")]);
-    let shown = intake.propose("a", &typed, &none);
+    let shown = intake.propose("a", &typed, &none).unwrap();
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].suggestion.as_ref().unwrap().value, "kim");
 }
@@ -799,7 +812,7 @@ fn a_field_waiting_on_its_group_holds_nothing_back() {
     // A new record of the bank: the occupation waits on the industry, still open, that keys it — so the sure industry
     // is shown, not held back with it.
     let bank = saved(&[("company", "bank")]);
-    let shown = coding.propose("n", &bank, &none);
+    let shown = coding.propose("n", &bank, &none).unwrap();
     let industry = shown.iter().find(|p| p.field == "industry").unwrap();
     let occupation = shown.iter().find(|p| p.field == "occupation").unwrap();
     assert!(occupation.suggestion.is_none());
@@ -808,16 +821,20 @@ fn a_field_waiting_on_its_group_holds_nothing_back() {
     assert_eq!(industry.suggestion.as_ref().unwrap().value, "finance");
     assert!(industry.with.is_empty());
     // Once the industry is settled the occupation is answered.
-    let next = coding.propose(
-        "n",
-        &saved(&[("company", "bank"), ("industry", "finance")]),
-        &none,
-    );
+    let next = coding
+        .propose(
+            "n",
+            &saved(&[("company", "bank"), ("industry", "finance")]),
+            &none,
+        )
+        .unwrap();
     assert_eq!(next.len(), 1);
     assert_eq!(next[0].suggestion.as_ref().unwrap().value, "analyst");
 
     // A branch's occupation goes either way even in finance: unsure, not waiting — the sure industry is held with it.
-    let shown = coding.propose("m", &saved(&[("company", "branch")]), &none);
+    let shown = coding
+        .propose("m", &saved(&[("company", "branch")]), &none)
+        .unwrap();
     let industry = shown.iter().find(|p| p.field == "industry").unwrap();
     assert_eq!(industry.abstain, Some(lowline::Abstain::Together));
     assert_eq!(industry.with, ["occupation"]);
@@ -840,7 +857,7 @@ fn a_tuning_stored_before_the_decider_gained_settings_is_read_and_put_back() {
     let records = alternating(&intake, 40);
     let tuned = intake.tune(&records).clone();
     let typed = saved(&[("customer", "Beta")]);
-    let shown = intake.propose("new", &typed, &BTreeMap::new());
+    let shown = intake.propose("new", &typed, &BTreeMap::new()).unwrap();
 
     // What the previous decider wrote: no settings for the first record of a batch, an older version.
     let mut stored = serde_json::to_value(&tuned).unwrap();
@@ -854,7 +871,10 @@ fn a_tuning_stored_before_the_decider_gained_settings_is_read_and_put_back() {
     restarted.learn(&records);
     restarted.restore(Some(tuned_before));
     assert_eq!(restarted.stale(), None);
-    assert_eq!(restarted.propose("new", &typed, &BTreeMap::new()), shown);
+    assert_eq!(
+        restarted.propose("new", &typed, &BTreeMap::new()).unwrap(),
+        shown
+    );
 }
 
 #[test]

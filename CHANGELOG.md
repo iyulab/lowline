@@ -20,6 +20,17 @@ All notable changes to this project are written here. The format follows
 ### Changed
 
 - The C ABI version is 8. The NuGet package carries the native library that goes with it.
+- Rust: `gil::Engine::propose`, `propose_field` and `offer` answer a `Result`, whose error names a value in a shape its
+  field does not take; they panicked on one before. A host that checks its values already adds `?` or `unwrap()`.
+
+### Fixed
+
+- A value in a shape its field does not take — a list for a field that takes one value, a text for a decided field that
+  takes several — is refused as the caller's input (C ABI `LOWLINE_INVALID_INPUT`, .NET `ArgumentException`) by every call
+  that takes values. It ended in a panic instead (`LOWLINE_PANIC`, .NET `InvalidOperationException`): proposing with
+  either, and settling or learning a text for a decided field that takes several. The panic while settling also left the
+  engine refusing every later call, so with .NET's `LowlineForms` one such save stopped a form's suggestions until the
+  host restarted.
 
 ## [0.13.0] - 2026-12-07
 

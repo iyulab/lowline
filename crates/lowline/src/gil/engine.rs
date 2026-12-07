@@ -44,7 +44,7 @@ use crate::value::FieldValue;
 ///
 /// // A record being written: what to show for its decided fields, then the person's save.
 /// let values = BTreeMap::from([("customer".to_owned(), FieldValue::from("Acme"))]);
-/// let shown = engine.propose("new", &values, &BTreeMap::new());
+/// let shown = engine.propose("new", &values, &BTreeMap::new()).unwrap();
 /// assert_eq!(shown[0].field, "owner");
 /// let saved = BTreeMap::from([
 ///     ("customer".to_owned(), FieldValue::from("Acme")),
@@ -154,6 +154,11 @@ impl Engine {
     ///
     /// A decided field a record holds as white space alone settled nothing, and is learned as not settled: lines stored
     /// before this crate kept blanks out of the records it writes may hold one.
+    ///
+    /// # Panics
+    /// When a record keeps a field where its kind does not belong — a decided field that takes several in `values`, any
+    /// other in `sets` (Gil's `Schema::check_placement`). [`Engine::record`] and [`Engine::settle`] make none; records
+    /// from anywhere else are checked first.
     pub fn learn(&mut self, records: &[Record]) {
         let learned: Vec<_> = records
             .iter()
@@ -412,12 +417,18 @@ impl Engine {
     /// form's order. A decided field that takes one value and already has one is not answered. `allowed` holds, by
     /// field, the choices this person may pick now (the host's permissions and active filters); a field it leaves out
     /// may take any value. The record's own saved version, if it was learned, is not evidence for itself.
+    ///
+    /// # Errors
+    /// For a value in a shape its field does not take: several values for a field that takes one, or a text for a decided
+    /// field that takes several. A field left empty is in neither shape, and a value for a field the form does not have is
+    /// passed by.
     pub fn propose(
         &self,
         id: &str,
         values: &BTreeMap<String, FieldValue>,
         allowed: &BTreeMap<String, Vec<String>>,
-    ) -> Vec<Proposal> {
+    ) -> Result<Vec<Proposal>, String> {
+        self.check_shapes(id, values)?;
         let known = record(id, &self.fields, values, &[], 0);
         let shown = self
             .decider
@@ -438,7 +449,7 @@ impl Engine {
                 ))
             })
             .collect();
-        self.together(id, values, allowed, shown)
+        Ok(self.together(id, values, allowed, shown))
     }
 
     /// `shown` with each group of fields settled together ([`crate::Field::together`]) held back where one of its open
@@ -582,6 +593,9 @@ impl Engine {
     /// past the lengths thresholds were chosen for ([`Tune::typed_longest`]), is answered nothing while typed into
     /// ([`crate::Abstain::Unsure`]). Without text typed it is the field's proposal among [`Engine::propose`]'s. `values`
     /// and `allowed` are as [`Engine::propose`] reads them. `None` when `field` is not a decided field still open.
+    ///
+    /// # Errors
+    /// As [`Engine::propose`].
     pub fn propose_field(
         &self,
         id: &str,
@@ -589,23 +603,25 @@ impl Engine {
         allowed: &BTreeMap<String, Vec<String>>,
         field: &str,
         typed: Option<&str>,
-    ) -> Option<Proposal> {
-        let resolved = self.fields.iter().find(|f| f.field.name == field)?;
-        let attribute = self.schema.attributes().iter().find(|a| a.name == field)?;
+    ) -> Result<Option<Proposal>, String> {
+        self.check_shapes(id, values)?;
+        let Some((resolved, attribute)) = self.on_form(field) else {
+            return Ok(None);
+        };
         let known = record(id, &self.fields, values, &[], 0);
         let open = attribute.role == AttributeRole::Decided
             && attribute.policy != AttributePolicy::Off
             && (attribute.multiple || !known.values.contains_key(field));
         if !open {
-            return None;
+            return Ok(None);
         }
         let typed = typed.filter(|t| !t.is_empty());
         // Not typed into, a field settled together with others is shown what the group allows.
         if typed.is_none() && resolved.field.together.is_some() {
-            return self
-                .propose(id, values, allowed)
+            return Ok(self
+                .propose(id, values, allowed)?
                 .into_iter()
-                .find(|p| p.field == field);
+                .find(|p| p.field == field));
         }
         if let Some(text) = typed {
             let length = text.chars().count();
@@ -615,16 +631,16 @@ impl Engine {
                 .and_then(|t| t.get(length - 1))
                 .is_some();
             if !held {
-                return Some(Proposal::abstain(field, crate::Abstain::Unsure));
+                return Ok(Some(Proposal::abstain(field, crate::Abstain::Unsure)));
             }
         }
         let answer =
             self.decider
                 .answer_one(&self.schema, id, field, &known.values, &known.sets, typed);
-        Some(self.promised(
+        Ok(Some(self.promised(
             proposal(resolved, &answer, allowed.get(field).map(Vec::as_slice)),
             typed.map(|t| t.chars().count()),
-        ))
+        )))
     }
 
     /// The fields a host's model may fill for a record holding `values` — see [`crate::fill::describe`].
@@ -655,6 +671,9 @@ impl Engine {
     /// taking it settles it as they would any other answer. Where a memory has evidence the judgement changes nothing.
     /// `values` and `allowed` are as [`Engine::propose`] reads them. `None` when `field` is not a decided field still
     /// open: not on the form, not decided, off, or holding its one value already.
+    ///
+    /// # Errors
+    /// As [`Engine::propose`].
     pub fn offer(
         &self,
         id: &str,
@@ -662,15 +681,17 @@ impl Engine {
         allowed: &BTreeMap<String, Vec<String>>,
         field: &str,
         ranked: &[ExternalCandidate],
-    ) -> Option<Proposal> {
-        let resolved = self.fields.iter().find(|f| f.field.name == field)?;
-        let attribute = self.schema.attributes().iter().find(|a| a.name == field)?;
+    ) -> Result<Option<Proposal>, String> {
+        self.check_shapes(id, values)?;
+        let Some((resolved, attribute)) = self.on_form(field) else {
+            return Ok(None);
+        };
         let known = record(id, &self.fields, values, &[], 0);
         let open = attribute.role == AttributeRole::Decided
             && attribute.policy != AttributePolicy::Off
             && (attribute.multiple || !known.values.contains_key(field));
         if !open {
-            return None;
+            return Ok(None);
         }
         let lookup = Lookup::new(&self.schema, field, &known.values)
             .sets(&known.sets)
@@ -703,10 +724,10 @@ impl Engine {
             .cloned()
             .collect();
         let answer = self.decider.offer_external(&lookup, &ranked);
-        Some(self.promised(
+        Ok(Some(self.promised(
             proposal(resolved, &answer, allowed.get(field).map(Vec::as_slice)),
             None,
-        ))
+        )))
     }
 
     /// The record to store for `id`, settled elsewhere — for a host whose records are kept somewhere of its own (files,
@@ -726,8 +747,8 @@ impl Engine {
     /// under.
     ///
     /// The error names the first thing the form does not hold: a value for a field it does not have, several values
-    /// for a field that takes one, a settlement or check for a field it does not decide, a check drawn with a
-    /// probability outside (0, 1], a field both settled and checked, or a check said in `settled` — it carries the
+    /// for a field that takes one, a text for a decided field that takes several, a settlement or check for a field it does
+    /// not decide, a check drawn with a probability outside (0, 1], a field both settled and checked, or a check said in `settled` — it carries the
     /// probability it was drawn with, so it is given in `checks`.
     pub fn record(
         &self,
@@ -833,7 +854,8 @@ impl Engine {
     /// happened to that — learns it, and gives back the record for the host to store. `settled_at` is in 100-nanosecond
     /// ticks since the Unix epoch, UTC. The thresholds are not chosen again here: [`Engine::stale`] says when they should
     /// be. A value the form does not hold is refused, and nothing is learned: a field it does not have, several values
-    /// for a field that takes one, or a value none of a choice field's choices (unless the field also takes others).
+    /// for a field that takes one, a text for a decided field that takes several, or a value none of a choice field's
+    /// choices (unless the field also takes others).
     pub fn settle(
         &mut self,
         id: &str,
@@ -856,8 +878,39 @@ impl Engine {
         Ok(settled)
     }
 
-    /// Refuses values the form cannot hold, before anything is learned: a field the form does not have, several values
-    /// for a field that takes one, and — with `choices`, for a save made now — a value of a choice field that is none of
+    /// The field and its attribute, when the form has `field`.
+    fn on_form(&self, field: &str) -> Option<(&ResolvedField, &gil::schema::Attribute)> {
+        Some((
+            self.fields.iter().find(|f| f.field.name == field)?,
+            self.schema.attributes().iter().find(|a| a.name == field)?,
+        ))
+    }
+
+    /// Refuses a value in a shape its field does not take, which Gil answers with a panic: several values for a field that
+    /// takes one, or a text for a decided field that takes several. An observed field that takes several is one clue to
+    /// Gil, so a text serves it as well as a set. An empty value is in no shape, and is left out of what Gil is given.
+    fn check_shapes(&self, id: &str, values: &BTreeMap<String, FieldValue>) -> Result<(), String> {
+        for f in &self.fields {
+            let name = &f.field.name;
+            match values.get(name).filter(|v| !v.is_blank()) {
+                Some(FieldValue::Many(_)) if !f.field.multiple => {
+                    return Err(format!(
+                        "record '{id}' has several values for '{name}', which takes one"
+                    ));
+                }
+                Some(FieldValue::One(_)) if f.field.multiple && f.role == Role::Decided => {
+                    return Err(format!(
+                        "record '{id}' has a text for '{name}', which takes several values: give a list"
+                    ));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses values the form cannot hold, before anything is learned: a field the form does not have, a value in a shape
+    /// its field does not take ([`Engine::check_shapes`]), and — with `choices`, for a save made now — a value of a choice field that is none of
     /// its choices (unless the field also takes others). What a person confirmed is what the engine learns, so a value
     /// outside the form must not be learned as one. A record settled earlier may hold a choice the form has dropped
     /// since: that is its history, not an error, and the engine never suggests it.
@@ -867,6 +920,7 @@ impl Engine {
         saved: &BTreeMap<String, FieldValue>,
         choices: bool,
     ) -> Result<(), String> {
+        self.check_shapes(id, saved)?;
         for (name, value) in saved {
             let Some(field) = self.fields.iter().find(|f| &f.field.name == name) else {
                 return Err(format!(
@@ -874,11 +928,6 @@ impl Engine {
                 ));
             };
             let field = &field.field;
-            if matches!(value, FieldValue::Many(_)) && !field.multiple {
-                return Err(format!(
-                    "record '{id}' has several values for '{name}', which takes one"
-                ));
-            }
             if !choices || field.kind != FieldKind::Choice || field.open || field.choices.is_empty()
             {
                 continue;

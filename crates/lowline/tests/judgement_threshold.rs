@@ -46,6 +46,7 @@ fn judged(intake: &mut Engine, n: i64, score: f64, right: bool) -> Record {
     let values = saved(&[("customer", &format!("customer-{n}"))]);
     let shown = intake
         .offer(&id, &values, &BTreeMap::new(), "owner", &model(score, true))
+        .unwrap()
         .expect("the owner is open");
     assert_eq!(shown.layer, Some(Layer::Judgement));
     let mut draft = Draft::new();
@@ -80,7 +81,7 @@ fn the_score_of_a_judgement_in_view_is_kept_on_the_record() {
     // An answer the records gave carries no score: it is the judge's own scale, and the records have no such scale.
     let mut learned = engine_with_records();
     let values = saved(&[("customer", "Acme")]);
-    let shown = learned.propose("new", &values, &BTreeMap::new())[0].clone();
+    let shown = learned.propose("new", &values, &BTreeMap::new()).unwrap()[0].clone();
     let mut draft = Draft::new();
     assert!(draft.show_proposed(&shown));
     let record = learned
@@ -124,6 +125,7 @@ fn before_the_records_say_how_often_the_judgement_was_right_it_is_trusted_by_its
             "owner",
             &model(0.3, true),
         )
+        .unwrap()
         .unwrap();
     assert_eq!(
         shown.suggestion.as_ref().map(|s| s.value.as_str()),
@@ -141,6 +143,7 @@ fn before_the_records_say_how_often_the_judgement_was_right_it_is_trusted_by_its
             "owner",
             &model(0.9, false),
         )
+        .unwrap()
         .unwrap();
     assert_eq!(shown.suggestion, None);
 }
@@ -166,6 +169,7 @@ fn the_engine_chooses_the_score_from_which_the_judgement_is_trusted_and_promises
     let values = saved(&[("customer", "Gamma")]);
     let sure = intake
         .offer("a", &values, &BTreeMap::new(), "owner", &model(0.9, false))
+        .unwrap()
         .unwrap();
     assert_eq!(
         sure.suggestion.as_ref().map(|s| s.value.as_str()),
@@ -177,6 +181,7 @@ fn the_engine_chooses_the_score_from_which_the_judgement_is_trusted_and_promises
     // The model is unsure: not shown, though the model trusted itself.
     let unsure = intake
         .offer("b", &values, &BTreeMap::new(), "owner", &model(0.3, true))
+        .unwrap()
         .unwrap();
     assert_eq!(unsure.suggestion, None);
 }
@@ -201,6 +206,7 @@ fn a_chosen_score_survives_a_restart() {
     let values = saved(&[("customer", "Gamma")]);
     let sure = restarted
         .offer("a", &values, &BTreeMap::new(), "owner", &model(0.9, false))
+        .unwrap()
         .unwrap();
     assert!(sure.suggestion.is_some());
     assert!(sure.promise.is_some());

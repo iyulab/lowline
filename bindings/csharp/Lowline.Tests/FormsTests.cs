@@ -53,6 +53,31 @@ public sealed class FormsTests
     }
 
     [Fact]
+    public async Task A_value_in_the_wrong_shape_is_the_callers_error_and_the_form_goes_on_answering()
+    {
+        using var forms = new LowlineForms(new InMemoryLowlineStore());
+        forms.Define("intake", """
+            { "form": { "fields": [
+                { "name": "customer", "kind": "text" },
+                { "name": "owner", "kind": "choice", "choices": ["kim", "lee"], "role": "decided" },
+                { "name": "topics", "kind": "choice", "choices": ["a", "b"], "multiple": true, "role": "decided" }
+            ] } }
+            """);
+        var list = new Dictionary<string, FieldValue> { ["owner"] = new[] { "kim", "lee" } };
+        var text = new Dictionary<string, FieldValue> { ["topics"] = "a" };
+
+        foreach (var (values, field) in new[] { (list, "owner"), (text, "topics") })
+        {
+            var propose = () => forms.ProposeAsync(Seoul, "new", values, cancellationToken: Ct);
+            var settle = () => forms.SettleAsync(Seoul, "new", values, null, cancellationToken: Ct);
+            await propose.Should().ThrowAsync<ArgumentException>().WithMessage($"*'{field}'*");
+            await settle.Should().ThrowAsync<ArgumentException>().WithMessage($"*'{field}'*");
+        }
+
+        (await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct)).Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task A_field_people_keep_changing_is_named_until_its_old_records_are_forgotten()
     {
         using var forms = new LowlineForms(new InMemoryLowlineStore());
