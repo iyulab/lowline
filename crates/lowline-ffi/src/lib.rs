@@ -475,7 +475,7 @@ pub unsafe extern "C" fn lowline_engine_usage(
 /// The settled `records` — JSON lines as [`lowline_engine_learn`] reads — cut by the ISO week and form version each
 /// decision was first settled in, with each cut's usage counts, as JSON: `{ decisions, cuts: [{ week, form_version,
 /// usage: { field: counts as lowline_engine_usage writes them } }] }`. No value, text, settler or record id is in it;
-/// the engine sends it nowhere. Nothing is learned or changed.
+/// the engine opens no connection. Nothing is learned or changed.
 ///
 /// # Safety
 /// `engine` is a live handle; `records` is valid for the call; `result_len` points to one writable `usize`.
@@ -490,6 +490,31 @@ pub unsafe extern "C" fn lowline_engine_aggregate(
         let engine = &unsafe { live(engine) }?.engine;
         let read = self::records(engine, unsafe { text(records, "records") }?)?;
         unsafe { set_result(written(&engine.aggregate(&read)), result_len) }
+    })
+}
+
+/// The counts of the settled `records` — JSON lines as [`lowline_engine_learn`] reads — for the ISO weeks over by `now`
+/// (100-nanosecond ticks since the Unix epoch, UTC), to hand on as `source`, as JSON: `{ format, source, engine, gil,
+/// decisions, cuts: [{ week, form_version, usage }] }`, the cuts as [`lowline_engine_aggregate`] writes them but with
+/// each form version and field a number. It takes the place of the one before it from the same source. The library sends
+/// it nowhere. Nothing is learned or changed.
+///
+/// # Safety
+/// `engine` is a live handle; `records` and `source` are valid for the call; `result_len` points to one writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lowline_engine_share(
+    engine: *const LowlineEngine,
+    records: LowlineStr,
+    source: LowlineStr,
+    now: i64,
+    result_len: *mut usize,
+) -> i32 {
+    call(|| {
+        // SAFETY: forwarded from the caller, for every pointer below.
+        let engine = &unsafe { live(engine) }?.engine;
+        let read = self::records(engine, unsafe { text(records, "records") }?)?;
+        let source = unsafe { text(source, "source") }?;
+        unsafe { set_result(written(&engine.share(&read, source, now)), result_len) }
     })
 }
 

@@ -14,17 +14,21 @@ public sealed class LowlineForms : IDisposable
     private readonly ILowlineStore _store;
     private readonly TimeProvider _time;
     private readonly ILowlineModel? _model;
+    private readonly LowlineSharing? _sharing;
     private readonly ConcurrentDictionary<string, string> _definitions = new();
     private readonly ConcurrentDictionary<LowlineScope, Lazy<Task<Running>>> _running = new();
 
     /// <summary>Forms over <paramref name="store"/>; <paramref name="time"/> stamps each save (the system clock when
-    /// left out); <paramref name="model"/>, when given, fills forms from what a person wrote.</summary>
-    public LowlineForms(ILowlineStore store, TimeProvider? time = null, ILowlineModel? model = null)
+    /// left out); <paramref name="model"/>, when given, fills forms from what a person wrote; <paramref name="sharing"/>,
+    /// when given, is handed how the suggestions went, once for each week that is over.</summary>
+    public LowlineForms(
+        ILowlineStore store, TimeProvider? time = null, ILowlineModel? model = null, LowlineSharing? sharing = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
         _time = time ?? TimeProvider.System;
         _model = model;
+        _sharing = sharing;
     }
 
     /// <summary>Whether forms can be filled from what a person wrote: the host gave a model.</summary>
@@ -187,22 +191,44 @@ public sealed class LowlineForms : IDisposable
         CancellationToken cancellationToken = default)
     {
         var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
+        SettledRecord record;
         await running.Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var record = running.Engine.Settle(id, saved, draft, by, _time.GetUtcNow(), attestation);
+            record = running.Engine.Settle(id, saved, draft, by, _time.GetUtcNow(), attestation);
             await _store.AddRecordAsync(scope, record, cancellationToken).ConfigureAwait(false);
             if (running.Engine.Stale is not null)
             {
                 running.Retune(() => RetuneAsync(scope, running.Engine));
             }
-
-            return record;
         }
         finally
         {
             running.Saving.Release();
         }
+
+        if (_sharing is { } sharing)
+        {
+            running.Share(_time.GetUtcNow(), stopping => ShareAsync(scope, running.Engine, sharing, stopping));
+        }
+
+        return record;
+    }
+
+    /// <summary>Hands the scope's counts to <paramref name="sharing"/>; says whether it did — not when the host keeps the
+    /// scope out.</summary>
+    private async Task<bool> ShareAsync(
+        LowlineScope scope, LowlineEngine engine, LowlineSharing sharing, CancellationToken stopping)
+    {
+        if (sharing.Source(scope) is not { } source)
+        {
+            return false;
+        }
+
+        var records = await _store.ReadRecordsAsync(scope, stopping).ConfigureAwait(false);
+        var counts = engine.Share(records.Select(r => r.Json), source, _time.GetUtcNow());
+        await sharing.Receive(counts, stopping).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>How far the scope's records have come, per decided field in the form's order — the thresholds chosen and
@@ -218,13 +244,35 @@ public sealed class LowlineForms : IDisposable
 
     /// <summary>The scope's settled records cut by the ISO week and form version each decision was first settled in,
     /// with each cut's usage counts — see <see cref="LowlineEngine.Aggregate"/>: what the host may send on about how its
-    /// answers went, with no value, text, settler or record id in it. Nothing is sent; sharing it is the host's.</summary>
+    /// answers went, with no value, text, settler or record id in it. It names the fields and form versions, for the host's
+    /// own eyes; <see cref="SharedCountsAsync"/> gives what is handed on.</summary>
     public async Task<LowlineAggregate> AggregateAsync(
         LowlineScope scope, CancellationToken cancellationToken = default)
     {
         var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
         var records = await _store.ReadRecordsAsync(scope, cancellationToken).ConfigureAwait(false);
         return running.Engine.Aggregate(records.Select(r => r.Json));
+    }
+
+    /// <summary>The scope's counts as they would be handed on now as <paramref name="source"/> — see
+    /// <see cref="LowlineEngine.Share"/>: for showing a person what leaves the host, or for a host that hands them on at a
+    /// time of its own. Nothing is sent.</summary>
+    public async Task<LowlineSharedCounts> SharedCountsAsync(
+        LowlineScope scope, string source, CancellationToken cancellationToken = default)
+    {
+        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
+        var records = await _store.ReadRecordsAsync(scope, cancellationToken).ConfigureAwait(false);
+        return running.Engine.Share(records.Select(r => r.Json), source, _time.GetUtcNow());
+    }
+
+    /// <summary>Completes when the scope's counts, if being handed on after a save (<see cref="LowlineSharing"/>), were
+    /// taken — and fails as that did. Completes at once when nothing is being handed on.</summary>
+    public async Task WhenSharedAsync(LowlineScope scope)
+    {
+        if (_running.TryGetValue(scope, out var lazy) && lazy.IsValueCreated)
+        {
+            await (await lazy.Value.ConfigureAwait(false)).Shared.ConfigureAwait(false);
+        }
     }
 
     /// <summary>Experimental. The decided fields whose suggestions stopped keeping their promise on the scope's settled
@@ -305,6 +353,7 @@ public sealed class LowlineForms : IDisposable
             }
 
             running.Engine.Forget(gone);
+            running.ShareAgain();
             if (running.Engine.Stale is not null)
             {
                 running.Retune(() => RetuneAsync(scope, running.Engine));
@@ -446,9 +495,80 @@ public sealed class LowlineForms : IDisposable
             }
         }
 
+        private readonly CancellationTokenSource _stopping = new();
+        private bool _sharing;
+        private long? _sharedIn;
+        private int _forgotten;
+        private DateTimeOffset _shareFrom = DateTimeOffset.MinValue;
+
+        /// <summary>The handing on of the counts running after a save.</summary>
+        public Task Shared { get; private set; } = Task.CompletedTask;
+
+        /// <summary>Starts <paramref name="share"/> on a worker when the counts were not handed on yet in the week of
+        /// <paramref name="now"/> — not while one runs, and not soon after one failed.</summary>
+        public void Share(DateTimeOffset now, Func<CancellationToken, Task<bool>> share)
+        {
+            // Weeks from Monday, UTC: day 0 of DateTime is a Monday.
+            var week = now.UtcTicks / TimeSpan.TicksPerDay / 7;
+            lock (_gate)
+            {
+                if (_sharing || _sharedIn == week || now < _shareFrom || _stopping.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                _sharing = true;
+                var forgotten = _forgotten;
+                Shared = Task.Run(() => HandOn(week, forgotten, now, share));
+            }
+        }
+
+        /// <summary>Records were forgotten: the counts handed on this week no longer say what the records do.</summary>
+        public void ShareAgain()
+        {
+            lock (_gate)
+            {
+                _forgotten++;
+                _sharedIn = null;
+            }
+        }
+
+        private async Task HandOn(long week, int forgotten, DateTimeOffset now, Func<CancellationToken, Task<bool>> share)
+        {
+            try
+            {
+                var shared = await share(_stopping.Token).ConfigureAwait(false);
+                lock (_gate)
+                {
+                    _sharing = false;
+                    if (shared && forgotten == _forgotten)
+                    {
+                        _sharedIn = week;
+                    }
+                }
+            }
+            catch
+            {
+                lock (_gate)
+                {
+                    _sharing = false;
+                    _shareFrom = now + LowlineSharing.RetryAfter;
+                }
+
+                throw;
+            }
+        }
+
         public void Dispose()
         {
-            Tuned.ContinueWith(
+            Task shared;
+            lock (_gate)
+            {
+                _stopping.Cancel();
+                shared = Shared;
+            }
+
+            Task.WhenAll(Tuned, shared).ContinueWith(
                 _ =>
                 {
                     Engine.Dispose();

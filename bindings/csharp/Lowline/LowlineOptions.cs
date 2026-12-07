@@ -11,6 +11,9 @@ public class LowlineOptions
     /// <summary>The host's model, which fills a form from what a person wrote; filling is off without one.</summary>
     public ILowlineModel? Model { get; set; }
 
+    /// <summary>Where the host hands on how its suggestions went; nothing is handed on without one.</summary>
+    public LowlineSharing? Sharing { get; set; }
+
     /// <summary>The forms defined so far, by name.</summary>
     public IReadOnlyDictionary<string, string> Forms => _forms;
 
@@ -27,6 +30,16 @@ public class LowlineOptions
     {
         ArgumentNullException.ThrowIfNull(model);
         Model = model;
+        return this;
+    }
+
+    /// <summary>Hands on how the suggestions went, once for each week that is over, to <paramref name="receive"/> — see
+    /// <see cref="LowlineSharing"/>. <paramref name="source"/> names each scope to whoever receives its counts, or keeps it
+    /// out with <c>null</c>.</summary>
+    public LowlineOptions ShareCounts(
+        Func<LowlineScope, string?> source, Func<LowlineSharedCounts, CancellationToken, Task> receive)
+    {
+        Sharing = new LowlineSharing(source, receive);
         return this;
     }
 
@@ -49,7 +62,8 @@ public class LowlineOptions
             Store ?? throw new InvalidOperationException(
                 "Lowline has no store to keep its records in: give one with UseStore, or UseSqlite from Lowline.Sqlite."),
             time,
-            Model);
+            Model,
+            Sharing);
         foreach (var (name, definition) in _forms)
         {
             forms.Define(name, definition);

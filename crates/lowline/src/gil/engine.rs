@@ -393,6 +393,12 @@ impl Engine {
         super::aggregate(records)
     }
 
+    /// The counts of the settled `records` for the weeks over by `now`, to hand on as `source` ([`super::share`]): the
+    /// aggregate with the fields and form versions as numbers. The engine sends nothing anywhere; nothing about it changes.
+    pub fn share(&self, records: &[Record], source: &str, now: i64) -> super::SharedCounts {
+        super::share(records, source, now)
+    }
+
     /// Experimental. The decided fields whose suggestions stopped keeping their promise on the settled `records` — all of
     /// them, as the host stores them, in any order: of a field's last hundred suggestions whose rightness came back (taken,
     /// changed, or held back and checked), fewer were right than [`Tune::target_precision`] less 0.15
