@@ -8,6 +8,8 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
+- npm `@iyulab/lowline-form` carries Korean words, `koreanStrings` (in `/headless` too): give it as `strings`. The element
+  takes `words` and gives it to formdown, for the words formdown shows of its own (`@formdown/core/words/ko`).
 - npm `@iyulab/lowline-form/headless`: `FormController` — the order of a record being written, for a host that draws
   its own form: it asks once typing pauses, drops an answer that comes after a newer one, takes and turns down
   suggestions, asks the host's model to judge what the records could not answer, and settles with when the record was
