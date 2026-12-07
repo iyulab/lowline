@@ -677,3 +677,100 @@ fn a_prior_taken_from_one_engine_answers_another_until_its_own_thresholds_stand(
         lowline_engine_free(fresh);
     }
 }
+
+/// A form with a decided field that takes one value, one that takes several, and an observed field of each.
+const PLACED: &str = r#"{
+    "name": "placed",
+    "form": { "fields": [
+        { "name": "customer", "kind": "text" },
+        { "name": "labels", "kind": "choice", "choices": ["x", "y"], "multiple": true, "role": "observed" },
+        { "name": "owner", "kind": "choice", "choices": ["kim", "lee"], "role": "decided" },
+        { "name": "topics", "kind": "choice", "choices": ["a", "b"], "multiple": true, "role": "decided" }
+    ] }
+}"#;
+
+#[test]
+fn a_value_in_the_wrong_shape_is_refused_as_input_by_every_call_that_takes_values() {
+    let mut engine = ptr::null_mut();
+    ok(unsafe { lowline_engine_new(s(PLACED), &mut engine) });
+    let mut len = 0;
+    let mut calls = |values: &str| -> Vec<(&'static str, i32, String)> {
+        unsafe {
+            let propose = lowline_engine_propose(engine, s("n"), s(values), NONE, &mut len);
+            let proposed = last_error();
+            let field = lowline_engine_propose_field(
+                engine,
+                s("n"),
+                s(values),
+                NONE,
+                s("topics"),
+                NONE,
+                &mut len,
+            );
+            let fielded = last_error();
+            let offer = lowline_engine_offer(
+                engine,
+                s("n"),
+                s(values),
+                NONE,
+                s("topics"),
+                s("[]"),
+                &mut len,
+            );
+            let offered = last_error();
+            let record =
+                lowline_engine_record(engine, s("n"), s(values), NONE, NONE, NONE, 0, &mut len);
+            let recorded = last_error();
+            let settle = lowline_engine_settle(
+                engine,
+                s("n"),
+                s(values),
+                NONE,
+                NONE,
+                LOWLINE_SETTLED_BY_PERSON,
+                0,
+                &mut len,
+            );
+            let settled = last_error();
+            vec![
+                ("propose", propose, proposed),
+                ("propose_field", field, fielded),
+                ("offer", offer, offered),
+                ("record", record, recorded),
+                ("settle", settle, settled),
+            ]
+        }
+    };
+    for (values, field) in [
+        (r#"{ "owner": ["kim", "lee"] }"#, "owner"),
+        (r#"{ "customer": ["Acme", "Beta"] }"#, "customer"),
+        (r#"{ "topics": "a" }"#, "topics"),
+    ] {
+        for (call, status, error) in calls(values) {
+            assert_eq!(status, LOWLINE_INVALID_INPUT, "{call} {values}: {error}");
+            assert!(error.contains(field), "{call} {values}: {error}");
+        }
+    }
+    for line in [
+        r#"{ "id": "r", "settled_at": 0, "values": { "topics": "a" } }"#,
+        r#"{ "id": "r", "settled_at": 0, "sets": { "owner": ["kim"] } }"#,
+    ] {
+        assert_eq!(
+            unsafe { lowline_engine_learn(engine, s(line)) },
+            LOWLINE_INVALID_INPUT,
+            "learn {line}: {}",
+            last_error()
+        );
+    }
+    // Nothing was learned, and the engine still takes what the form holds — an empty field in either shape included.
+    assert_eq!(unsafe { lowline_engine_settled(engine) }, 0);
+    for values in [
+        r#"{ "customer": "Acme", "labels": ["x"], "topics": ["a"] }"#,
+        r#"{ "customer": "Acme", "owner": "", "topics": "" }"#,
+    ] {
+        for (call, status, error) in calls(values) {
+            assert_eq!(status, LOWLINE_OK, "{call} {values}: {error}");
+        }
+    }
+    unsafe { lowline_engine_free(engine) };
+}

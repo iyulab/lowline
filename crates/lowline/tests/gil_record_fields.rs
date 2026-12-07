@@ -48,7 +48,7 @@ fn intake() -> Engine {
 fn a_person_taking_an_answer_leaves_what_was_in_view_and_what_the_draft_reported() {
     let mut intake = intake();
     let typed = saved(&[("customer", "Acme")]);
-    let shown = intake.propose("new", &typed, &BTreeMap::new());
+    let shown = intake.propose("new", &typed, &BTreeMap::new()).unwrap();
     let proposal = &shown[0];
     assert_eq!(proposal.suggestion.as_ref().unwrap().value, "kim");
 
@@ -142,7 +142,7 @@ fn a_show_without_a_layer_writes_no_layer() {
 fn a_check_keeps_the_answer_the_person_was_not_shown() {
     let mut intake = intake();
     let typed = saved(&[("customer", "Acme")]);
-    let shown = intake.propose("chk", &typed, &BTreeMap::new());
+    let shown = intake.propose("chk", &typed, &BTreeMap::new()).unwrap();
     let proposal = &shown[0];
 
     let mut draft = Draft::new();
@@ -238,6 +238,7 @@ fn a_record_drawn_for_audit_is_settled_again_by_another_person_as_checks() {
     let q = audit.draw(0.01).unwrap();
     let proposal = intake
         .propose("a-1", &saved(&[("customer", "Acme")]), &BTreeMap::new())
+        .unwrap()
         .remove(0);
     let mut again = Draft::new();
     assert!(again.hold_proposed(&proposal, q));
@@ -263,7 +264,9 @@ fn a_record_drawn_for_audit_is_settled_again_by_another_person_as_checks() {
 fn a_record_made_elsewhere_carries_what_the_draft_reported_without_the_form_version() {
     let mut intake = intake();
     let typed = saved(&[("customer", "Acme")]);
-    let shown = intake.propose("elsewhere", &typed, &BTreeMap::new());
+    let shown = intake
+        .propose("elsewhere", &typed, &BTreeMap::new())
+        .unwrap();
     let proposal = &shown[0];
 
     let mut draft = Draft::new();
@@ -313,7 +316,7 @@ fn a_record_made_elsewhere_carries_what_the_draft_reported_without_the_form_vers
 fn the_hosts_attestation_replaces_who_settled_the_batch_and_the_checks_a_draft_reports() {
     let mut intake = intake();
     let typed = saved(&[("customer", "Acme")]);
-    let shown = intake.propose("new", &typed, &BTreeMap::new());
+    let shown = intake.propose("new", &typed, &BTreeMap::new()).unwrap();
     let proposal = &shown[0];
 
     // The form says it showed the answer, and who settled; the host says it drew the field for a check.
@@ -412,7 +415,7 @@ fn the_hosts_attestation_names_only_fields_the_form_decides() {
 fn whether_the_promise_was_displayed_rides_on_the_line_for_an_answer_shown() {
     let mut intake = intake();
     let typed = saved(&[("customer", "Acme")]);
-    let proposal = intake.propose("shown", &typed, &BTreeMap::new())[0].clone();
+    let proposal = intake.propose("shown", &typed, &BTreeMap::new()).unwrap()[0].clone();
     assert!(
         proposal.promise.is_some(),
         "the owner's answer carries a promise"
@@ -464,7 +467,7 @@ fn whether_the_promise_was_displayed_rides_on_the_line_for_an_answer_shown() {
 fn a_check_and_another_suggestion_leave_no_word_on_the_promise() {
     let mut intake = intake();
     let typed = saved(&[("customer", "Acme")]);
-    let proposal = intake.propose("checked", &typed, &BTreeMap::new())[0].clone();
+    let proposal = intake.propose("checked", &typed, &BTreeMap::new()).unwrap()[0].clone();
 
     // Shown with its promise displayed, then the host's word makes it a check: the answer was not displayed at all.
     let mut draft = Draft::new();
@@ -503,7 +506,7 @@ fn a_check_and_another_suggestion_leave_no_word_on_the_promise() {
 fn the_draw_answers_only_for_a_promise_to_display() {
     let intake = intake();
     let typed = saved(&[("customer", "Acme")]);
-    let proposal = intake.propose("draw", &typed, &BTreeMap::new())[0].clone();
+    let proposal = intake.propose("draw", &typed, &BTreeMap::new()).unwrap()[0].clone();
     let display = lowline::PromiseDisplay { rate: 0.25 };
     assert_eq!(
         display.draw(&proposal, 0.1),

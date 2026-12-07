@@ -104,6 +104,7 @@ fn a_field_naming_what_is_decided_is_believed_at_once() {
     ]);
     let shown = engine
         .propose_field("new", &values, &BTreeMap::new(), "inspector", None)
+        .unwrap()
         .unwrap();
     assert_eq!(
         shown.suggestion.map(|s| s.value).as_deref(),
@@ -142,6 +143,7 @@ fn a_class_is_suggested_where_its_value_cannot_be() {
     let values = saved(&[("department", "engines".to_owned())]);
     let shown = engine
         .propose_field("new", &values, &BTreeMap::new(), "code", None)
+        .unwrap()
         .unwrap();
     let suggestion = shown.suggestion.expect("the chapter is known");
     assert_eq!(
@@ -192,6 +194,7 @@ fn typing_narrows_a_field_to_the_values_that_begin_with_it() {
     ]);
     let typed = engine
         .propose_field("new", &values, &BTreeMap::new(), "contact", Some("L"))
+        .unwrap()
         .unwrap();
     assert_eq!(typed.suggestion.map(|s| s.value).as_deref(), Some("Lee"));
     // Its promise is the one-character threshold's, not the key threshold's (there is none).
@@ -209,6 +212,7 @@ fn typing_narrows_a_field_to_the_values_that_begin_with_it() {
     // Past the lengths chosen for, typing answers nothing.
     let long = engine
         .propose_field("new", &values, &BTreeMap::new(), "contact", Some("Leeds"))
+        .unwrap()
         .unwrap();
     assert_eq!(long.abstain, Some(Abstain::Unsure));
 }
@@ -235,16 +239,19 @@ fn a_field_picked_from_choices_is_answered_nothing_while_typed_into() {
     let values = saved(&[("customer", "Acme".to_owned())]);
     let untyped = engine
         .propose_field("new", &values, &BTreeMap::new(), "owner", None)
+        .unwrap()
         .unwrap();
     assert_eq!(untyped.suggestion.map(|s| s.value).as_deref(), Some("kim"));
     let typed = engine
         .propose_field("new", &values, &BTreeMap::new(), "owner", Some("k"))
+        .unwrap()
         .unwrap();
     assert_eq!(typed.abstain, Some(Abstain::Unsure));
     // Not a decided field still open.
     assert!(
         engine
             .propose_field("new", &values, &BTreeMap::new(), "customer", None)
+            .unwrap()
             .is_none()
     );
 }
@@ -301,6 +308,7 @@ fn a_class_the_similar_records_back_carries_their_promise() {
     let values = saved(&[("note", "hydraulic pump pressure low ref 242".to_owned())]);
     let shown = engine
         .propose_field("new", &values, &BTreeMap::new(), "code", None)
+        .unwrap()
         .unwrap();
     let suggestion = shown.suggestion.as_ref().expect("the chapter is backed");
     assert_eq!(
@@ -363,6 +371,7 @@ fn a_declared_field_taking_several_values_is_suggested_on_every_value_settled() 
     let values = saved(&[("customer", "c1".to_owned())]);
     let shown = engine
         .propose_field("new", &values, &BTreeMap::new(), "tags", None)
+        .unwrap()
         .unwrap();
     assert!(shown.several, "a set cannot be drawn for a check");
     assert_eq!(shown.suggestion.map(|s| s.value).as_deref(), Some("a"));

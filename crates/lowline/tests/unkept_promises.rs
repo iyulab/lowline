@@ -52,7 +52,7 @@ fn fill_in(
             "customer".to_owned(),
             FieldValue::from(format!("customer {customer}").as_str()),
         )]);
-        let shown = engine.propose(&id, &values, &BTreeMap::new());
+        let shown = engine.propose(&id, &values, &BTreeMap::new()).unwrap();
         let mut draft = Draft::new();
         if shown[0].suggestion.is_some() {
             if rolls.next() < 0.05 {
