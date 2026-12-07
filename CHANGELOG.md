@@ -36,6 +36,8 @@ All notable changes to this project are written here. The format follows
 
 - `<lowline-form>` drops a suggestion answer that comes back after a newer one was answered; before, a slow answer to an
   earlier ask could replace what the form showed for the values typed since.
+- npm `@iyulab/lowline-form`: the note of a suggestion says a value or field name as it is when it holds `$` or braces
+  (`$$5` was shown as `$5`).
 
 ### Changed
 

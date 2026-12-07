@@ -443,6 +443,13 @@ describe('Session', () => {
     expect(round.prefill).toEqual({})
     expect(round.fieldStates.owner?.suggestions).toBeUndefined()
   })
+
+  it('says a value as it is, whatever characters it has', () => {
+    const session = new Session('r', {}, 0, never)
+    const basis = [{ kind: 'value' as const, field: 'price {value}', value: 'x' }]
+    const round = session.apply([{ ...lee, basis }], { 'price {value}': "$$5 $& $'" })
+    expect(round.fieldStates.owner.note).toBe("As before with price {value} $$5 $& $'")
+  })
 })
 
 describe('LowlineClient', () => {
