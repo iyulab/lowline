@@ -144,6 +144,22 @@ impl Counting {
     }
 }
 
+impl Tune {
+    /// What a tuning chosen under these settings was asked with, as Gil compares it ([`gil::tuning::Tuning::stale`]):
+    /// the target, the fewest answers, the rule, and the settlements counted on a field that has no checks yet. A
+    /// field's counting can resolve differently once its checks gather ([`Counting::SettledUntilChecked`]), and
+    /// `similar_minimum_answered` and `typed_longest` are this crate's settings, not Gil's: none of them are compared
+    /// here — [`crate::gil::Engine::stale`] compares the whole of the settings itself ([`Tuned::tune`]).
+    pub fn asked(&self) -> gil::replay::Choice<'static> {
+        gil::replay::Choice {
+            target_precision: self.target_precision,
+            minimum_answered: self.minimum_answered,
+            counting: Some(self.counting.kinds(0)),
+            uncounted_batches: &[],
+        }
+    }
+}
+
 impl Default for Tune {
     fn default() -> Self {
         Self {
@@ -165,6 +181,16 @@ impl Default for Tune {
 pub struct Tuned {
     pub tuning: gil::tuning::Tuning,
     pub report: Vec<FieldReport>,
+    /// The settings the thresholds were chosen under. Gil compares what it was asked with
+    /// ([`gil::tuning::Tuning::stale`]); [`crate::gil::Engine::stale`] compares the rest — this crate's own settings,
+    /// and the number of checks set in [`Counting::SettledUntilChecked`]. A field whose own checks gather past that
+    /// number since the choice, so that it would be counted otherwise, is not seen: that waits for the records to grow
+    /// by a tenth. `None` for a tuning stored by a release that did not keep them: it is chosen again, once.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub tune: Option<Tune>,
 }
 
 /// How one decided field's replays went when its thresholds were chosen. Each choice is the threshold with what the
@@ -182,6 +208,15 @@ pub struct FieldReport {
     /// How many lookups the replay of values settled alongside made: one per record settled with a value for the
     /// field, after the first.
     pub lookups: usize,
+    /// How many of those lookups found a candidate at any score: the most a threshold could answer.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub candidates: usize,
+    /// How many independent answers those candidates are worth — what [`Tune::minimum_answered`] is judged on, so while
+    /// `closest` is `None` it says how far the records came toward it. The same as `candidates` while every answer
+    /// weighs the same; fewer with checks among them, each standing for the records it was drawn from. 0 when no lookup
+    /// found a candidate, and in a report stored before the field was there.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub effective_answered: f64,
     /// The threshold at which values settled alongside answer; `None` while none was right often enough.
     pub key: Option<gil::replay::ThresholdChoice>,
     /// When `key` is `None`, the closest the replay came: the most precise threshold that still gathered enough
@@ -237,6 +272,8 @@ impl FieldReport {
             field: field.to_owned(),
             chosen_on: 0,
             lookups: 0,
+            candidates: 0,
+            effective_answered: 0.0,
             key: None,
             closest: None,
             key_fields: None,
@@ -320,9 +357,10 @@ pub struct PriorPromises {
 pub struct Prior {
     /// The decided field it is for.
     pub field: String,
-    /// The version of Gil it was measured with ([`gil::tuning::VERSION`]). Scores are on that version's scale, so a
-    /// prior from another version is not put back — as a tuning of another version no longer stands.
-    pub gil: String,
+    /// The score scale it was measured on ([`gil::tuning::SCALE`], as the tuning it was taken from recorded it; 0 for
+    /// one that did not). Its thresholds are scores on that scale, so a prior from another scale is not put back. A
+    /// release of Gil that leaves every score as it was keeps the scale, and the prior with it.
+    pub scale: u32,
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
@@ -393,6 +431,76 @@ impl Prior {
     }
 }
 
+/// Why [`Engine::restore_prior`] did not put a prior back — nothing changed. A host shows the person which it was in its
+/// own words: the kind says it, the fields name what to show beside it. With the `serde` feature it reads and writes as
+/// JSON tagged by `kind` (`scale`, `notDecided`, `doesNotFit`).
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(
+        tag = "kind",
+        rename_all = "camelCase",
+        rename_all_fields = "camelCase"
+    )
+)]
+pub enum PriorRefused {
+    /// Measured on another score scale than this engine's Gil scores on: the thresholds would be read on scores that
+    /// mean something else. A sample measured again with this engine's Gil is put back.
+    Scale {
+        field: String,
+        /// The scale it was measured on (0: not recorded).
+        measured: u32,
+        /// The scale this engine scores on.
+        current: u32,
+    },
+    /// For a field the form does not decide — one it does not have, or one a person fills in.
+    NotDecided { field: String },
+    /// For a field the form decides, but not as the prior was measured: it is keyed on fields the form does not have.
+    DoesNotFit {
+        field: String,
+        /// What the form could not take, in the engine's words.
+        why: String,
+    },
+}
+
+impl PriorRefused {
+    /// The field the prior was for.
+    pub fn field(&self) -> &str {
+        match self {
+            Self::Scale { field, .. }
+            | Self::NotDecided { field }
+            | Self::DoesNotFit { field, .. } => field,
+        }
+    }
+}
+
+impl std::fmt::Display for PriorRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Scale {
+                field,
+                measured,
+                current,
+            } => write!(
+                f,
+                "the prior for '{field}' was measured on score scale {measured}; this engine scores on {current}"
+            ),
+            Self::NotDecided { field } => {
+                write!(
+                    f,
+                    "the form does not decide '{field}', which the prior is for"
+                )
+            }
+            Self::DoesNotFit { field, why } => {
+                write!(f, "the prior for '{field}' does not fit the form: {why}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for PriorRefused {}
+
 /// Chooses the thresholds of `schema`'s decided attributes on the settled `records`, sets them on the schema and
 /// answers the [`Tuned`] that keeps them — the [`gil::tuning::Tuning`] a host stores and puts back with
 /// `Tuning::apply` and chooses again once `Tuning::stale` says so (including when there is no tuning yet), with how
@@ -420,7 +528,11 @@ pub fn tune(
     records: &[gil::schema::Record],
     tune: &Tune,
 ) -> Tuned {
-    let mut ordered: Vec<gil::schema::Record> = records.to_vec();
+    // As the engine learns them: a decided field held as white space alone settled nothing.
+    let mut ordered: Vec<gil::schema::Record> = records
+        .iter()
+        .map(|r| without_blanks(schema, r).into_owned())
+        .collect();
     ordered.sort_by_key(|r| r.settled_at);
     let decided: Vec<(String, bool)> = schema
         .attributes()
@@ -486,6 +598,8 @@ pub fn tune(
             field: name.clone(),
             chosen_on: ordered.len(),
             lookups: keyed.chosen.lookups,
+            candidates: keyed.chosen.candidates,
+            effective_answered: effective(&keyed.chosen),
             key: keyed.chosen.chosen.clone(),
             closest: None,
             key_fields: keyed.key_fields.clone(),
@@ -525,6 +639,8 @@ pub fn tune(
             attribute.memory_floor = similar.and_then(|c| c.similarity_floor);
         });
         field.lookups = layers.key.lookups;
+        field.candidates = layers.key.candidates;
+        field.effective_answered = effective(&layers.key);
         field.key = layers.key.chosen.clone();
         field.closest = closest(&layers.key);
         field.similar = layers.memory.chosen.clone();
@@ -578,7 +694,7 @@ pub fn tune(
         promises.push((name, layers));
     }
 
-    let mut tuning = gil::tuning::Tuning::capture(schema, ordered.len(), tune.target_precision);
+    let mut tuning = gil::tuning::Tuning::capture(schema, ordered.len(), &tune.asked(), tune.rule);
     for (name, layers) in &promises {
         tuning.promise(name, layers);
     }
@@ -588,7 +704,11 @@ pub fn tune(
             tuned.memory_promise = None;
         }
     }
-    Tuned { tuning, report }
+    Tuned {
+        tuning,
+        report,
+        tune: Some(*tune),
+    }
 }
 
 /// The closest a replay that chose nothing came; `None` when it chose one.
@@ -598,6 +718,11 @@ fn closest(replay: &gil::replay::ThresholdReplay) -> Option<gil::replay::Thresho
         .is_none()
         .then(|| replay.most_precise.clone())
         .flatten()
+}
+
+/// How many independent answers every candidate of a replay is worth together — the number its minimum is judged on.
+fn effective(replay: &gil::replay::ThresholdReplay) -> f64 {
+    replay.reach.as_ref().map_or(0.0, |r| r.effective_answered)
 }
 
 /// The similar records layer's choice, when its promise rests on enough answers to be trusted.
@@ -659,7 +784,7 @@ pub fn record(
     };
     for resolved in fields {
         let name = &resolved.field.name;
-        let Some(value) = saved.get(name).filter(|v| !v.is_empty()) else {
+        let Some(value) = saved.get(name).filter(|v| !v.is_blank()) else {
             continue;
         };
         match value {
@@ -693,7 +818,8 @@ pub fn record(
 
 /// Writes into `record` what `draft` knows of how the settlements in it came about, beyond their kinds — the optional
 /// fields of Gil's record line: for each field a person settled, the answer in view (`suggested`, its layer in
-/// `sources` when the host reported it, its promise in `promises` — the answer held back for a check counts as in view —
+/// `sources` when the host reported it, its promise in `promises` — kept apart in `promises_carried` when it was a
+/// prior's — the answer held back for a check counts as in view —
 /// and, for an answer shown, whether that promise was displayed in `promise_shown`) and the time to settle
 /// it (`settle_ms`), who settled it (`settled_by`); for the record, how long it was open (`open_ms`), the order its
 /// values arrived in (`arrival`) and its batch. Whatever the host did not report is left out. A record the application
@@ -718,6 +844,10 @@ pub fn annotate(
                     }
                     if let Some(promise) = draft.promise(field) {
                         record.promises.insert(field.clone(), promise);
+                        // A prior's promise was measured on records kept elsewhere: counted apart from the field's own.
+                        if draft.prior(field).is_some() {
+                            record.promises_carried.insert(field.clone());
+                        }
                         // Whether the promise was displayed is read only for an answer that was: a check's answer was
                         // held back, its promise with it.
                         if settlement.kind != SettlementKind::Check
@@ -973,6 +1103,48 @@ impl Settlement {
             SettlementKind::Check => Gil::check(value, self.probability.unwrap_or(1.0)),
         }
     }
+}
+
+/// `record` as Gil learns it: a decided attribute held as white space alone — a value, a set element, or a settlement
+/// left without either — is left out, as settling nothing.
+pub(crate) fn without_blanks<'a>(
+    schema: &gil::schema::Schema,
+    record: &'a gil::schema::Record,
+) -> std::borrow::Cow<'a, gil::schema::Record> {
+    let decided = |name: &str| {
+        schema
+            .attributes()
+            .iter()
+            .any(|a| a.name == name && a.role == gil::schema::AttributeRole::Decided)
+    };
+    let blank = |text: &String| text.trim().is_empty();
+    let blank_value = |(name, value): (&String, &String)| decided(name) && blank(value);
+    let blank_set = |(name, set): (&String, &Vec<String>)| decided(name) && set.iter().any(blank);
+    if !record.values.iter().any(blank_value) && !record.sets.iter().any(blank_set) {
+        return std::borrow::Cow::Borrowed(record);
+    }
+    let mut learned = record.clone();
+    learned
+        .values
+        .retain(|name, value| !(decided(name) && blank(value)));
+    for (name, set) in &mut learned.sets {
+        if decided(name) {
+            set.retain(|text| !blank(text));
+        }
+    }
+    learned.sets.retain(|_, set| !set.is_empty());
+    let settled =
+        |name: &String| learned.values.contains_key(name) || learned.sets.contains_key(name);
+    let left: Vec<String> = learned
+        .settlements
+        .keys()
+        .filter(|name| decided(name) && !settled(name))
+        .cloned()
+        .collect();
+    for name in left {
+        learned.settlements.remove(&name);
+    }
+    std::borrow::Cow::Owned(learned)
 }
 
 #[cfg(test)]

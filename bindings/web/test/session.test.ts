@@ -297,6 +297,10 @@ describe('Session', () => {
     session.promises = 1
     const round = session.apply([{ ...lee, promise: 0.91, prior: '1,015 sample records' }], {})
     expect(round.fieldStates.owner.note).toBe('As before with customer beta · right 9 times in 10 like this in 1,015 sample records')
+    // The draft says so, for the record to keep that promise apart from the field's own.
+    expect(session.draft.fields.owner.prior).toBe('1,015 sample records')
+    session.apply([{ ...lee, promise: 0.8 }], {})
+    expect(session.draft.fields.owner.prior).toBeUndefined()
   })
 
   it('draws the display once for each suggestion shown, reports the draw, and draws again for another suggestion', () => {

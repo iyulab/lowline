@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use lowline::gil::{Engine, Prior, Stale};
+use lowline::gil::{Engine, Prior, PriorRefused, Stale};
 use lowline::{Draft, Field, FieldKind, FieldValue, Form, Inference, SettledBy, gil as engine};
 
 fn saved(pairs: &[(&str, &str)]) -> BTreeMap<String, FieldValue> {
@@ -62,7 +62,8 @@ fn sample() -> Prior {
 
 /// What the decider answers with, field by field: each decided attribute's keys and thresholds.
 fn held(engine: &Engine) -> Vec<gil::tuning::AttributeTuning> {
-    gil::tuning::Tuning::capture(engine.schema(), 0, 0.0).attributes
+    let tune = lowline::gil::Tune::default();
+    gil::tuning::Tuning::capture(engine.schema(), 0, &tune.asked(), tune.rule).attributes
 }
 
 fn report<'a>(engine: &'a Engine, field: &str) -> &'a engine::FieldReport {
@@ -100,6 +101,41 @@ fn a_field_with_too_few_records_of_its_own_is_answered_from_the_prior_and_says_s
     let owner = report(&fresh, "owner");
     assert!(!owner.stands());
     assert_eq!(owner.prior.as_ref(), Some(&prior.promises));
+}
+
+#[test]
+fn a_promise_from_the_prior_is_kept_apart_on_the_record_and_counted_apart() {
+    let mut fresh = engine_for(&form());
+    fresh.learn(&records(&fresh, 4));
+    fresh.restore_prior(sample()).unwrap();
+    let shown = owner_for_acme(&fresh);
+
+    // The person takes the prior's answer: the record keeps its promise, marked as measured elsewhere.
+    let mut draft = Draft::new();
+    assert!(draft.show_proposed(&shown));
+    assert_eq!(draft.prior("owner"), Some("40 sample records"));
+    let values = saved(&[("customer", "Acme"), ("owner", "kim"), ("region", "north")]);
+    let stored = fresh
+        .settle("new", &values, &draft, SettledBy::Person, 4)
+        .unwrap();
+    assert_eq!(stored.promises.get("owner"), shown.promise.as_ref());
+    assert!(stored.promises_carried.contains("owner"));
+    let usage = gil::usage::usage(std::slice::from_ref(&stored));
+    assert_eq!(usage["owner"].carried_promised, 1);
+
+    // A suggestion shown afterwards with a promise of the field's own is not carried.
+    let mut own = engine_for(&form());
+    let history = records(&own, 40);
+    own.tune(&history);
+    let shown = owner_for_acme(&own);
+    assert!(shown.promise.is_some() && shown.prior.is_none());
+    draft.show_proposed(&shown);
+    assert_eq!(draft.prior("owner"), None);
+    let stored = own
+        .settle("new", &values, &draft, SettledBy::Person, 40)
+        .unwrap();
+    assert!(stored.promises.contains_key("owner"));
+    assert!(stored.promises_carried.is_empty());
 }
 
 #[test]
@@ -242,40 +278,48 @@ fn records_learned_after_the_prior_answer_as_those_learned_before_it() {
 }
 
 #[test]
-fn a_prior_the_engine_cannot_use_is_refused_and_says_why() {
+fn a_prior_the_engine_cannot_use_is_refused_and_says_which_kind() {
     let mut fresh = engine_for(&form());
-    let other_version = Prior {
-        gil: "0.0.1".into(),
+    // A sample carries the score scale it was measured on, not the release: one Gil release that keeps every score as
+    // it was reads it as the last did.
+    assert_eq!(sample().scale, gil::tuning::SCALE);
+    let other_scale = Prior {
+        scale: gil::tuning::SCALE + 1,
         ..sample()
     };
+    let refused = fresh.restore_prior(other_scale).unwrap_err();
+    assert_eq!(
+        refused,
+        PriorRefused::Scale {
+            field: "owner".into(),
+            measured: gil::tuning::SCALE + 1,
+            current: gil::tuning::SCALE,
+        }
+    );
     assert!(
-        fresh
-            .restore_prior(other_version)
-            .unwrap_err()
-            .contains("Gil 0.0.1")
+        refused
+            .to_string()
+            .contains(&format!("score scale {}", gil::tuning::SCALE + 1))
     );
 
     let observed = Prior {
         field: "customer".into(),
         ..sample()
     };
-    assert!(
-        fresh
-            .restore_prior(observed)
-            .unwrap_err()
-            .contains("does not decide 'customer'")
+    assert_eq!(
+        fresh.restore_prior(observed).unwrap_err(),
+        PriorRefused::NotDecided {
+            field: "customer".into()
+        }
     );
 
     let unknown = Prior {
         field: "manager".into(),
         ..sample()
     };
-    assert!(
-        fresh
-            .restore_prior(unknown)
-            .unwrap_err()
-            .contains("does not decide 'manager'")
-    );
+    let refused = fresh.restore_prior(unknown).unwrap_err();
+    assert_eq!(refused.field(), "manager");
+    assert!(refused.to_string().contains("does not decide 'manager'"));
 
     let renamed = Form {
         fields: vec![
@@ -290,13 +334,38 @@ fn a_prior_the_engine_cannot_use_is_refused_and_says_why() {
         key_fields: Some(vec!["customer".into()]),
         ..sample()
     };
+    let refused = elsewhere.restore_prior(keyed_on_customer).unwrap_err();
     assert!(
-        elsewhere
-            .restore_prior(keyed_on_customer)
-            .unwrap_err()
-            .contains("does not fit the form")
+        matches!(&refused, PriorRefused::DoesNotFit { field, why } if field == "owner" && !why.is_empty()),
+        "{refused:?}"
     );
+    assert!(refused.to_string().contains("does not fit the form"));
     assert!(elsewhere.report().is_none(), "nothing refused is used");
+}
+
+#[test]
+fn a_refusal_is_plain_data_tagged_by_its_kind() {
+    let refused = PriorRefused::Scale {
+        field: "owner".into(),
+        measured: 0,
+        current: 1,
+    };
+    let json = serde_json::to_value(&refused).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({ "kind": "scale", "field": "owner", "measured": 0, "current": 1 })
+    );
+    assert_eq!(
+        serde_json::to_value(PriorRefused::NotDecided {
+            field: "customer".into()
+        })
+        .unwrap(),
+        serde_json::json!({ "kind": "notDecided", "field": "customer" })
+    );
+    assert_eq!(
+        serde_json::from_value::<PriorRefused>(json).unwrap(),
+        refused
+    );
 }
 
 #[test]
@@ -304,7 +373,11 @@ fn a_prior_is_plain_data_a_host_keeps_beside_the_form() {
     let prior = sample();
     let json = serde_json::to_value(&prior).unwrap();
     assert_eq!(json["field"], "owner");
-    assert_eq!(json["gil"], gil::tuning::VERSION);
+    assert_eq!(json["scale"], gil::tuning::SCALE);
+    assert!(
+        json.get("gil").is_none(),
+        "a prior says the scale, not the release"
+    );
     assert_eq!(json["promises"]["source"], "40 sample records");
     assert_eq!(json["promises"]["records"], 40);
     assert!(json["promises"]["key"].is_number());

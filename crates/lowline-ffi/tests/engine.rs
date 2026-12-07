@@ -154,6 +154,13 @@ fn a_host_round_through_the_abi() {
     let report = result(len);
     assert_eq!(report[0]["field"], "owner");
     assert!(report[0]["key"]["precision"].as_f64().unwrap() >= 0.8);
+    // How many lookups found a value at any score: at least those the key answered, at most the lookups.
+    let candidates = report[0]["candidates"].as_u64().unwrap();
+    assert!(report[0]["key"]["answered"].as_u64().unwrap() <= candidates);
+    assert!(candidates <= report[0]["lookups"].as_u64().unwrap());
+    // Without checks every answer weighs the same: they are worth their count.
+    let effective = report[0]["effectiveAnswered"].as_f64().unwrap();
+    assert!((effective - candidates as f64).abs() < 1e-9);
 
     // A tuning stored before the replays were kept with it is chosen again, as one never chosen.
     let older = crate::engine();
@@ -628,7 +635,8 @@ fn a_prior_taken_from_one_engine_answers_another_until_its_own_thresholds_stand(
     assert_eq!(result(len), Value::Null, "no thresholds of its own to give");
     // A few records of its own — too few to choose thresholds on — and the prior to answer with meanwhile.
     ok(unsafe { lowline_engine_learn(fresh, s(&stored(4))) });
-    ok(unsafe { lowline_engine_restore_prior(fresh, s(&prior.to_string())) });
+    ok(unsafe { lowline_engine_restore_prior(fresh, s(&prior.to_string()), &mut len) });
+    assert_eq!(result(len), Value::Null, "put back");
     let shown = propose(fresh, &json!({ "customer": "Acme" }), "");
     assert_eq!(shown[0]["suggestion"]["value"], "kim");
     assert_eq!(shown[0]["prior"], "40 sample records");
@@ -642,12 +650,27 @@ fn a_prior_taken_from_one_engine_answers_another_until_its_own_thresholds_stand(
     assert!(shown[0].get("prior").is_none());
 
     let mut refused = prior.clone();
-    refused["gil"] = json!("0.0.1");
+    refused["scale"] = json!(gil::tuning::SCALE + 1);
+    ok(unsafe { lowline_engine_restore_prior(fresh, s(&refused.to_string()), &mut len) });
+    let why = result(len);
+    assert_eq!(why["kind"], "scale");
+    assert_eq!(why["field"], "owner");
+    assert_eq!(why["measured"], gil::tuning::SCALE + 1);
+    assert_eq!(why["current"], gil::tuning::SCALE);
+
+    let mut elsewhere_field = prior.clone();
+    elsewhere_field["field"] = json!("customer");
+    ok(unsafe { lowline_engine_restore_prior(fresh, s(&elsewhere_field.to_string()), &mut len) });
     assert_eq!(
-        unsafe { lowline_engine_restore_prior(fresh, s(&refused.to_string())) },
-        LOWLINE_INVALID_INPUT
+        result(len),
+        json!({ "kind": "notDecided", "field": "customer" })
     );
-    assert!(last_error().contains("Gil 0.0.1"), "{}", last_error());
+
+    assert_eq!(
+        unsafe { lowline_engine_restore_prior(fresh, s("{\"field\": 1}"), &mut len) },
+        LOWLINE_INVALID_INPUT,
+        "a prior that does not read is a refused input"
+    );
 
     unsafe {
         lowline_engine_free(elsewhere);
