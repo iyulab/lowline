@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-07
+
 ### Added
 
 - A field's report says how far its records came toward the minimum number of answers, so that while no threshold
@@ -66,7 +68,9 @@ All notable changes to this project are written here. The format follows
   answers, the settlements counted and the rule (`gil::Tune::asked`) — and `gil::Engine::stale` says `tuning: choice`
   when the engine is made with other ones: choose again. A tuning stored by an earlier release recorded none and is
   chosen again once. A tuning's JSON writes its fingerprints `schema` and `choice` as 16 hexadecimal digits of text; an
-  earlier release does not read a tuning written by this one.
+  earlier release does not read a tuning written by this one: to go back to 0.12.2, remove the stored tuning first (the
+  store's tuning for each scope, not its records) — with it there, .NET `LowlineForms` fails with an
+  `ArgumentException` (`tuning does not read`) when it starts the scope. Without it the thresholds are chosen again.
 - A tuning keeps the settings it was chosen under (`Tuned::tune`, written `tune`), and `gil::Engine::stale` says
   `tune` (`Stale::Tune`) where Gil finds nothing but the engine is made with other settings — `typed_longest`,
   `similar_minimum_answered`, or the number of checks after which a field is counted on unprompted values
