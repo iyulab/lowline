@@ -16,7 +16,7 @@ pub struct Aggregate {
     /// How many decisions the records hold: records with distinct ids. A record settled again later (an audit) is the
     /// same decision.
     pub decisions: usize,
-    /// The cuts, by week and then form version, oldest first.
+    /// The cuts, by week and then by when their form version was first used, oldest first.
     pub cuts: Vec<Cut>,
 }
 
@@ -50,20 +50,30 @@ pub fn aggregate(records: &[Record]) -> Aggregate {
             .or_insert((record.settled_at, at));
     }
 
-    let mut cuts: BTreeMap<(String, Option<String>), Vec<Record>> = BTreeMap::new();
+    let mut first_used: BTreeMap<Option<&str>, i64> = BTreeMap::new();
+    for &(settled_at, at) in first.values() {
+        first_used
+            .entry(records[at].form_version.as_deref())
+            .and_modify(|used| *used = settled_at.min(*used))
+            .or_insert(settled_at);
+    }
+
+    let mut cuts: BTreeMap<(i64, i64, Option<&str>), Vec<Record>> = BTreeMap::new();
     for record in records {
         let (settled_at, at) = first[record.id.as_str()];
-        let key = (iso_week(settled_at), records[at].form_version.clone());
-        cuts.entry(key).or_default().push(record.clone());
+        let version = records[at].form_version.as_deref();
+        cuts.entry((monday(settled_at), first_used[&version], version))
+            .or_default()
+            .push(record.clone());
     }
 
     Aggregate {
         decisions: first.len(),
         cuts: cuts
             .into_iter()
-            .map(|((week, form_version), lines)| Cut {
-                week,
-                form_version,
+            .map(|((monday, _, form_version), lines)| Cut {
+                week: iso_week(monday * 86_400 * 10_000_000),
+                form_version: form_version.map(Into::into),
                 usage: gil::usage::usage(&lines),
             })
             .collect(),
@@ -183,6 +193,31 @@ mod tests {
         let owner = &aggregate.cuts[0].usage["owner"];
         assert_eq!((owner.decisions, owner.audits), (1, 1));
         assert_eq!(owner.first_checks_without_answer, 0);
+    }
+
+    #[test]
+    fn versions_within_a_week_are_in_the_order_they_were_first_used() {
+        use gil::schema::SettlementKind::Enter;
+        let records = [
+            line("c", ticks(2026, 11, 17), Some("a"), Enter),
+            line("b", ticks(2026, 11, 18), Some("b"), Enter),
+            line("a", ticks(2026, 11, 10), Some("b"), Enter),
+            line("d", ticks(2026, 11, 19), None, Enter),
+        ];
+        let cuts = aggregate(&records).cuts;
+        let keys: Vec<_> = cuts
+            .iter()
+            .map(|cut| (cut.week.as_str(), cut.form_version.as_deref()))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                ("2026-W46", Some("b")),
+                ("2026-W47", Some("b")),
+                ("2026-W47", Some("a")),
+                ("2026-W47", None),
+            ]
+        );
     }
 
     #[test]

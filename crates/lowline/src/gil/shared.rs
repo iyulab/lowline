@@ -32,7 +32,7 @@ pub struct SharedCounts {
     pub gil: &'static str,
     /// How many decisions the cuts hold: records with distinct ids first settled in a week that is over.
     pub decisions: usize,
-    /// The cuts, by week and then form version, oldest first.
+    /// The cuts, by week and then by when their form version was first used, oldest first.
     pub cuts: Vec<SharedCut>,
 }
 
@@ -42,7 +42,7 @@ pub struct SharedCounts {
 pub struct SharedCut {
     /// The ISO 8601 week, UTC, such as `2026-W47`.
     pub week: String,
-    /// The form version's number, from 1 in the order the cuts name them; `None` for records that do not say one.
+    /// The form version's number, from 1 in the order the versions were first used; `None` for records that do not say one.
     pub form_version: Option<usize>,
     /// The usage counts by the decided field's number, from 1 in the order the cuts name them.
     pub usage: BTreeMap<usize, AttributeUsage>,

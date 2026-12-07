@@ -8,6 +8,7 @@
 mod aggregate;
 mod engine;
 mod shared;
+mod unkept;
 
 pub use aggregate::{Aggregate, Cut, aggregate};
 pub use engine::{Engine, Stale};
@@ -16,6 +17,7 @@ pub use engine::{Engine, Stale};
 /// its lines needs no dependency on Gil of its own (and none whose version could differ from the one the engine uses).
 pub use gil::schema::Record;
 pub use shared::{FORMAT as SHARED_FORMAT, SharedCounts, SharedCut, share};
+pub use unkept::Unkept;
 
 use crate::policy::Policy;
 #[cfg(test)]

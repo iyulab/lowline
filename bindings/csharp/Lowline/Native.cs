@@ -80,6 +80,9 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "lowline_engine_share")]
     internal static partial int EngineShare(nint engine, Str records, Str source, long now, nuint* resultLen);
 
+    [LibraryImport(Library, EntryPoint = "lowline_engine_unkept")]
+    internal static partial int EngineUnkept(nint engine, Str records, nuint* resultLen);
+
     [LibraryImport(Library, EntryPoint = "lowline_engine_propose")]
     internal static partial int EnginePropose(nint engine, Str id, Str values, Str allowed, nuint* resultLen);
 

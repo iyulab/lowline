@@ -637,6 +637,24 @@ public sealed record PromiseDisplayUsage
     [JsonPropertyName("hidden_corrected")] public int HiddenCorrected { get; init; }
 }
 
+/// <summary>Experimental. A decided field whose suggestions stopped keeping their promise
+/// (<see cref="LowlineEngine.UnkeptPromises"/>): of its last <see cref="Judged"/> suggestions whose rightness came back,
+/// only <see cref="Right"/> were right.</summary>
+public sealed record UnkeptPromise
+{
+    /// <summary>The field's name.</summary>
+    [JsonPropertyName("field")] public required string Field { get; init; }
+
+    /// <summary>How many of the judged suggestions were right.</summary>
+    [JsonPropertyName("right")] public int Right { get; init; }
+
+    /// <summary>How many suggestions were judged — the field's last ones.</summary>
+    [JsonPropertyName("judged")] public int Judged { get; init; }
+
+    /// <summary>The precision the field's thresholds are chosen to meet.</summary>
+    [JsonPropertyName("targetPrecision")] public double TargetPrecision { get; init; }
+}
+
 /// <summary>What a host may send on about how its answers went (<see cref="LowlineEngine.Aggregate"/>): the usage
 /// counts of its settled records, cut by the ISO week each decision was first settled in and the form version it was
 /// settled on. No value, text, settler or record id is in it; the engine sends it nowhere — whether to share it is the
@@ -647,7 +665,7 @@ public sealed record LowlineAggregate
     /// decision.</summary>
     [JsonPropertyName("decisions")] public int Decisions { get; init; }
 
-    /// <summary>The cuts, by week and then form version, oldest first.</summary>
+    /// <summary>The cuts, by week and then by when their form version was first used, oldest first.</summary>
     [JsonPropertyName("cuts")] public IReadOnlyList<AggregateCut> Cuts { get => field ?? []; init; } = [];
 }
 
@@ -673,7 +691,7 @@ public sealed record LowlineSharedCounts
     /// <summary>The decisions the cuts hold: records with distinct ids first settled in a week that is over.</summary>
     [JsonPropertyName("decisions")] public int Decisions { get; init; }
 
-    /// <summary>The cuts, by week and then form version, oldest first.</summary>
+    /// <summary>The cuts, by week and then by when their form version was first used, oldest first.</summary>
     [JsonPropertyName("cuts")] public IReadOnlyList<SharedCut> Cuts { get => field ?? []; init; } = [];
 }
 
@@ -684,7 +702,7 @@ public sealed record SharedCut
     /// <summary>The ISO 8601 week, UTC, such as <c>2026-W47</c>.</summary>
     [JsonPropertyName("week")] public string Week { get; init; } = "";
 
-    /// <summary>The form version's number, from 1 in the order the cuts name them; <c>null</c> for records that do not
+    /// <summary>The form version's number, from 1 in the order they were first used; <c>null</c> for records that do not
     /// say one.</summary>
     [JsonPropertyName("form_version")] public int? FormVersion { get; init; }
 
@@ -789,6 +807,7 @@ public sealed record Staleness(string Reason, JsonElement? Detail = null);
 [JsonSerializable(typeof(Dictionary<string, AttributeUsage>))]
 [JsonSerializable(typeof(LowlineAggregate))]
 [JsonSerializable(typeof(LowlineSharedCounts))]
+[JsonSerializable(typeof(UnkeptPromise[]))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Attestation))]
 [JsonSerializable(typeof(PriorRefusal))]

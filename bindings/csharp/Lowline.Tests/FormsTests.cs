@@ -53,6 +53,31 @@ public sealed class FormsTests
     }
 
     [Fact]
+    public async Task A_field_people_keep_changing_is_named_until_its_old_records_are_forgotten()
+    {
+        using var forms = new LowlineForms(new InMemoryLowlineStore());
+        forms.Define("intake", EngineTests.Intake);
+        for (var i = 0; i < 100; i++)
+        {
+            (await forms.UnkeptPromisesAsync(Seoul, Ct)).Should().BeEmpty("only {0} suggestions were judged", i);
+            await forms.SettleAsync(
+                Seoul,
+                $"r{i}",
+                new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = i < 50 ? "kim" : "lee" },
+                EngineTests.Shown("owner", "kim"),
+                cancellationToken: Ct);
+        }
+
+        var unkept = await forms.UnkeptPromisesAsync(Seoul, Ct);
+        unkept.Should().ContainSingle().Which.Should().Be(
+            new UnkeptPromise { Field = "owner", Right = 50, Judged = 100, TargetPrecision = 0.8 });
+        (await forms.UnkeptPromisesAsync(Busan, Ct)).Should().BeEmpty("another space has its own records");
+
+        await forms.ForgetBeforeAsync(Seoul, DateTimeOffset.UtcNow.AddMinutes(1), Ct);
+        (await forms.UnkeptPromisesAsync(Seoul, Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task An_engine_starts_from_the_store_and_keeps_its_tuning_there()
     {
         var store = await StoreWith(Seoul, EngineTests.Alternating(40));

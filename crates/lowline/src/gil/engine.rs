@@ -399,6 +399,21 @@ impl Engine {
         super::share(records, source, now)
     }
 
+    /// Experimental. The decided fields whose suggestions stopped keeping their promise on the settled `records` — all of
+    /// them, as the host stores them, in any order: of a field's last hundred suggestions whose rightness came back (taken,
+    /// changed, or held back and checked), fewer were right than [`Tune::target_precision`] less 0.15
+    /// ([`gil::keeper::REALIZED_WINDOW`], [`gil::keeper::REALIZED_MARGIN`]). Empty while every field keeps it, or has fewer
+    /// than a hundred such suggestions. A field that takes several values is not judged.
+    ///
+    /// It is what a change of meaning nobody named looks like from the records: a code list was revised, the memory goes on
+    /// answering with the old meaning, and people keep changing what it suggests. A run of unusual records can look the
+    /// same, so it is a reason to look at the field, not a verdict. It is not a reason to choose the thresholds again
+    /// ([`Engine::stale`] does not say it): that does not mend a changed meaning. Forgetting the records settled under the
+    /// old meaning ([`Engine::forget`]) does. Nothing about the engine changes, and its suggestions go on as before.
+    pub fn unkept(&self, records: &[Record]) -> Vec<super::Unkept> {
+        super::unkept::unkept(&self.base, records, self.tune.target_precision)
+    }
+
     /// What to show for each decided field of the record `id` that is still open, given its `values` so far — in the
     /// form's order. A decided field that takes one value and already has one is not answered. `allowed` holds, by
     /// field, the choices this person may pick now (the host's permissions and active filters); a field it leaves out

@@ -16,10 +16,20 @@ All notable changes to this project are written here. The format follows
   neither waits for the receiver nor fails by it (`LowlineForms.WhenSharedAsync` waits). `LowlineForms.SharedCountsAsync`
   and `LowlineEngine.Share` give the counts without handing them on. Rust `gil::share`, `gil::Engine::share`
   (`gil::SharedCounts`, `gil::SharedCut`, `gil::SHARED_FORMAT`); C ABI `lowline_engine_share`.
+- Experimental: the engine can say which decided fields' suggestions stopped keeping their promise — of a field's last
+  hundred suggestions whose rightness came back (taken, changed, or held back and checked), fewer were right than the
+  target precision less 0.15. It is what a code list revised without anyone telling the engine looks like: it goes on
+  suggesting by the old meaning, and people keep changing it. A run of unusual records can look the same, so it is a
+  reason to look at the field. Suggestions go on as before, and it does not make the thresholds stale: choosing them again
+  does not mend a changed meaning, forgetting the records settled under the old one does. Rust
+  `gil::Engine::unkept(records)`, answering `gil::Unkept`; C ABI `lowline_engine_unkept`; .NET
+  `LowlineEngine.UnkeptPromises` and `LowlineForms.UnkeptPromisesAsync`, answering `UnkeptPromise`.
 
 ### Changed
 
-- The C ABI version is 8 (was 7): a binding of this release needs a library of this release.
+- The aggregate's cuts within one week are in the order their form versions were first used (they were by the version's
+  name), in Rust, the C ABI and .NET.
+- The C ABI version is 8. The NuGet package carries the native library that goes with it.
 
 ## [0.13.0] - 2026-12-07
 
