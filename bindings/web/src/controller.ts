@@ -1,6 +1,6 @@
 import type { Attachment } from './client.js'
 import type { Draft, Values } from './draft.js'
-import { Session, englishStrings, type FieldState, type Proposal, type Strings } from './session.js'
+import { Session, englishStrings, type FieldState, type Names, type Proposal, type Strings } from './session.js'
 
 /**
  * How the controller reaches the host's engine: functions, so a host calls its own routes with its own auth.
@@ -41,6 +41,8 @@ export interface ControllerOptions {
   promiseRate?: number
   /** The words the form shows. */
   strings?: Strings
+  /** What the form calls its fields and their values on screen, for the notes that name them. */
+  names?: Names
   /** Called when the host's routes do not answer: the form is filled in by hand meanwhile. */
   onUnavailable?: (error: unknown) => void
   random?: () => number
@@ -93,6 +95,7 @@ export class FormController {
   private prefillOn: boolean
   private promiseRateNow: number
   private stringsNow: Strings
+  private namesNow: Names
 
   /** Who is writing, as an opaque id — one person, one id; not a name. Sent with the settle when set. */
   settledBy = ''
@@ -111,6 +114,7 @@ export class FormController {
     this.prefillOn = options.prefill ?? false
     this.promiseRateNow = options.promiseRate ?? 0
     this.stringsNow = options.strings ?? englishStrings
+    this.namesNow = options.names ?? {}
   }
 
   /** Hears what the form shows each time it changes. Answers how to stop hearing. */
@@ -149,6 +153,11 @@ export class FormController {
     if (this.session) this.session.strings = strings
   }
 
+  set names(names: Names) {
+    this.namesNow = names
+    if (this.session) this.session.names = names
+  }
+
   /**
    * Starts record `record`, opened holding `values` — taken before anything is suggested — and asks what to show.
    * `audit` is the probability the host drew this record with to be settled again by a second person (0: not audited).
@@ -159,7 +168,7 @@ export class FormController {
     this.asked++
     this.record = record
     this.current = { ...values }
-    this.session = new Session(record, this.current, this.rate, this.random, this.stringsNow, this.clock)
+    this.session = new Session(record, this.current, this.rate, this.random, this.stringsNow, this.clock, this.namesNow)
     this.session.prefills = this.prefillOn
     this.session.promises = this.promiseRateNow
     this.session.audit = audit

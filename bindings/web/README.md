@@ -58,6 +58,10 @@ onSave(async () => {
 })
 ```
 
+A suggestion's note names the field and the value it rests on. Where the form shows labels, or names for codes, give them
+as `names: { field: (field) => label, value: (field, value) => name }`; what they leave out is said as the engine knows it.
+(The element reads them from the form's text.)
+
 Any object with `propose` and `settle` (and `judge` · `fill` when the host has a model) is a transport.
 
 The package is `@iyulab/lowline-form`, with Lit and formdown as dependencies. A page with no build step takes the one
