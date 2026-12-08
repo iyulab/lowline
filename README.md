@@ -119,6 +119,12 @@ What the answers came to is read from those lines: `Engine::usage` (`LowlineEngi
 without any content, how often an answer was offered, how people settled it (taken, changed, turned down, checked), and
 the precision it realized beside the one it promised.
 
+Whether a field still keeps its promise is asked of the same lines: `Engine::unkept` (`LowlineForms.UnkeptPromisesAsync` in
+.NET; experimental) names each field of whose last hundred judged suggestions fewer were right than the target less 0.15.
+That is how a revised code list shows when nobody told the engine: it goes on suggesting by the old meaning, and people keep
+changing it. A run of unusual records can look the same, so look at the field first. If its values did change meaning,
+forget the records settled under the old one; choosing the thresholds again does not mend it.
+
 A form several people settle can also audit them: `Audit` (off until given a rate) draws a settled record, and the host
 has a second person settle it again with every decided field held back and nothing of the first settlement in view; the
 record keeps its id, comes back with the second person's `settled_by`, and its values are checks. How well each person
@@ -195,7 +201,8 @@ Below the form, the page shows what the host could send: the aggregate of its re
 
 What a host may send on about its suggestions — to the people improving the engine, or across its own sites — is an
 aggregate: the usage counts of its settled records, cut by the ISO week each decision was first settled in and the
-`formVersion` it was settled on. The engine sends it nowhere; whether to share it, and with whom, is the host's decision.
+`formVersion` it was settled on. The engine opens no connection; whether to share it, and with whom, is the host's
+decision.
 
 | In it — counts, by decided field | Not in it |
 |---|---|
@@ -266,6 +273,38 @@ line of a decision goes into the cut of its first settlement, so a record settle
 audit) is counted under `audits` and not as another decision, and `first_checks_without_answer` stays 0. A store keeps
 every line a record was settled with for this reason (`ILowlineStore.AddRecordAsync`; a SQLite database from before is
 made again on first use, its rows kept).
+
+The aggregate names the fields and form versions, for the host's own eyes. To hand the counts to someone outside, a .NET
+host says what to call each form's memory space and gives a function that takes them:
+
+```csharp
+options.ShareCounts(
+    source: scope => sharedScopes.GetValueOrDefault(scope),   // an opaque name; null keeps the scope out
+    receive: async (counts, stopping) =>
+    {
+        using var answer = await http.PostAsJsonAsync(
+            address, counts, LowlineJson.Default.LowlineSharedCounts, stopping);
+        answer.EnsureSuccessStatusCode();                     // a failure is tried again later
+    });
+```
+
+```json
+{ "format": "lowline-counts/1", "source": "a1", "engine": "0.13.0", "gil": "0.15.0", "decisions": 87,
+  "cuts": [ { "week": "2026-W47", "form_version": 1, "usage": { "1": { "decisions": 41, "…": "as above" } } } ] }
+```
+
+- **Nothing is handed on unless the host gives both**, and a scope whose `source` is `null` is never counted. Where the
+  records belong to someone else — a customer's installation — turn it on only once they agreed.
+- **No names**: fields and form versions are numbers.
+- **Only weeks that are over**, handed on by the first save after a week ends (or after the host starts), in the
+  background: a save neither waits for `receive` nor fails by it. When it fails, the first save an hour or more later
+  tries again.
+- **Whole each time**: the counts take the place of the ones before them from the same source. A later audit changes the
+  counts of a week gone by and a record forgotten leaves them, so nothing is stored about what was sent — and the numbers
+  are given anew, so two are not to be added up or joined.
+
+`forms.SharedCountsAsync(scope, source)` gives the same thing without handing it on — to show a person what leaves the
+host. In Rust, `lowline::gil::share(&records, source, now)`.
 
 A host that wants to know how well its suggestions serve people — and whether showing their promise helps — can run a
 measured pilot and share the aggregate, week by week:

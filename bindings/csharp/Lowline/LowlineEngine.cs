@@ -255,6 +255,46 @@ public sealed unsafe class LowlineEngine : IDisposable
         return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.LowlineAggregate)!;
     }
 
+    /// <summary>The counts of the settled <paramref name="records"/> — as the host stores them — for the ISO weeks over by
+    /// <paramref name="now"/>, to hand on as <paramref name="source"/>: <see cref="Aggregate"/> with each field and form
+    /// version a number. The engine sends it nowhere. Nothing is learned or changed.</summary>
+    public LowlineSharedCounts Share(IEnumerable<string> records, string source, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        var lines = new Utf8(Lines(records));
+        var name = new Utf8(source);
+        nuint length;
+        using var _ = Read();
+        fixed (byte* p = lines.Bytes, n = name.Bytes)
+        {
+            Native.Check(Native.EngineShare(_handle, lines.At(p), name.At(n), Ticks(now), &length));
+        }
+
+        return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.LowlineSharedCounts)!;
+    }
+
+    /// <summary>Experimental. The decided fields whose suggestions stopped keeping their promise on
+    /// <paramref name="records"/> — all the settled records as the host stores them, in any order: of a field's last
+    /// hundred suggestions whose rightness came back (taken, changed, or held back and checked), fewer were right than the
+    /// target precision less 0.15. Empty while every field keeps it, or has fewer than a hundred such suggestions.
+    /// Nothing is learned or changed.</summary>
+    /// <remarks>It is what a change of meaning nobody named looks like from the records: a code list was revised, the
+    /// engine goes on suggesting by the old meaning, and people keep changing it. A run of unusual records can look the
+    /// same, so it is a reason to look at the field, not a verdict. Choosing the thresholds again does not mend a changed
+    /// meaning; forgetting the records settled under the old one (<see cref="Forget"/>) does.</remarks>
+    public IReadOnlyList<UnkeptPromise> UnkeptPromises(IEnumerable<string> records)
+    {
+        var lines = new Utf8(Lines(records));
+        nuint length;
+        using var _ = Read();
+        fixed (byte* p = lines.Bytes)
+        {
+            Native.Check(Native.EngineUnkept(_handle, lines.At(p), &length));
+        }
+
+        return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.UnkeptPromiseArray)!;
+    }
+
     /// <summary>What to show for each decided field of record <paramref name="id"/> that is still open, given its
     /// values so far, in the form's order. <paramref name="allowed"/> holds, by field, the choices this person may pick
     /// now; a field it leaves out may take any value. The record's own saved version is not evidence for itself.

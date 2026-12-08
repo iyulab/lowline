@@ -76,7 +76,9 @@ fn report<'a>(engine: &'a Engine, field: &str) -> &'a engine::FieldReport {
 }
 
 fn owner_for_acme(engine: &Engine) -> lowline::Proposal {
-    let shown = engine.propose("new", &saved(&[("customer", "Acme")]), &BTreeMap::new());
+    let shown = engine
+        .propose("new", &saved(&[("customer", "Acme")]), &BTreeMap::new())
+        .unwrap();
     shown.into_iter().find(|p| p.field == "owner").unwrap()
 }
 
@@ -187,6 +189,7 @@ fn the_prior_changes_no_other_field() {
     assert_eq!(report(&with, "region"), report(&plain, "region"));
     let shown = |e: &Engine| {
         e.propose("new", &saved(&[("customer", "Acme")]), &BTreeMap::new())
+            .unwrap()
             .into_iter()
             .find(|p| p.field == "region")
     };
@@ -271,8 +274,10 @@ fn records_learned_after_the_prior_answer_as_those_learned_before_it() {
     after.learn(&few);
 
     for customer in ["Acme", "Beta"] {
-        let shown =
-            |e: &Engine| e.propose("new", &saved(&[("customer", customer)]), &BTreeMap::new());
+        let shown = |e: &Engine| {
+            e.propose("new", &saved(&[("customer", customer)]), &BTreeMap::new())
+                .unwrap()
+        };
         assert_eq!(shown(&after), shown(&before));
     }
 }

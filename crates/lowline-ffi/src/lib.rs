@@ -73,7 +73,7 @@ pub const LOWLINE_BROKEN: i32 = ffi_support::BROKEN;
 
 /// The version of this interface — its functions and statuses, and the JSON they read and write. It changes whenever
 /// a binding built for one version would misread the library of another.
-pub const LOWLINE_ABI_VERSION: u32 = 7;
+pub const LOWLINE_ABI_VERSION: u32 = 8;
 
 /// [`lowline_engine_settle`]: a person saved the record.
 pub const LOWLINE_SETTLED_BY_PERSON: u8 = 0;
@@ -160,7 +160,8 @@ unsafe fn changing(
 }
 
 /// Settled records from JSON lines — one Gil record per line, blank lines skipped — each checked against the engine's
-/// form: a value for a field the form does not have, or a set for a field that takes one value, refuses the whole text.
+/// form: a value for a field the form does not have, a set for a field that takes one value, or a value outside the sets for a
+/// decided field that takes several, refuses the whole text.
 fn records(engine: &Engine, lines: &str) -> Result<Vec<Record>, Failure> {
     let read: Vec<Record> = lines
         .lines()
@@ -187,6 +188,10 @@ fn records(engine: &Engine, lines: &str) -> Result<Vec<Record>, Failure> {
                 )));
             }
         }
+        engine
+            .schema()
+            .check_placement(&record.values, &record.sets)
+            .map_err(|misplaced| input(format!("record '{}': {misplaced}", record.id)))?;
     }
     Ok(read)
 }
@@ -475,7 +480,7 @@ pub unsafe extern "C" fn lowline_engine_usage(
 /// The settled `records` — JSON lines as [`lowline_engine_learn`] reads — cut by the ISO week and form version each
 /// decision was first settled in, with each cut's usage counts, as JSON: `{ decisions, cuts: [{ week, form_version,
 /// usage: { field: counts as lowline_engine_usage writes them } }] }`. No value, text, settler or record id is in it;
-/// the engine sends it nowhere. Nothing is learned or changed.
+/// the engine opens no connection. Nothing is learned or changed.
 ///
 /// # Safety
 /// `engine` is a live handle; `records` is valid for the call; `result_len` points to one writable `usize`.
@@ -490,6 +495,51 @@ pub unsafe extern "C" fn lowline_engine_aggregate(
         let engine = &unsafe { live(engine) }?.engine;
         let read = self::records(engine, unsafe { text(records, "records") }?)?;
         unsafe { set_result(written(&engine.aggregate(&read)), result_len) }
+    })
+}
+
+/// The counts of the settled `records` — JSON lines as [`lowline_engine_learn`] reads — for the ISO weeks over by `now`
+/// (100-nanosecond ticks since the Unix epoch, UTC), to hand on as `source`, as JSON: `{ format, source, engine, gil,
+/// decisions, cuts: [{ week, form_version, usage }] }`, the cuts as [`lowline_engine_aggregate`] writes them but with
+/// each form version and field a number. It takes the place of the one before it from the same source. The library sends
+/// it nowhere. Nothing is learned or changed.
+///
+/// # Safety
+/// `engine` is a live handle; `records` and `source` are valid for the call; `result_len` points to one writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lowline_engine_share(
+    engine: *const LowlineEngine,
+    records: LowlineStr,
+    source: LowlineStr,
+    now: i64,
+    result_len: *mut usize,
+) -> i32 {
+    call(|| {
+        // SAFETY: forwarded from the caller, for every pointer below.
+        let engine = &unsafe { live(engine) }?.engine;
+        let read = self::records(engine, unsafe { text(records, "records") }?)?;
+        let source = unsafe { text(source, "source") }?;
+        unsafe { set_result(written(&engine.share(&read, source, now)), result_len) }
+    })
+}
+
+/// Experimental. The decided fields whose suggestions stopped keeping their promise on the settled `records` — all of
+/// them, JSON lines as [`lowline_engine_learn`] reads, in any order — as JSON: `[{ field, right, judged,
+/// targetPrecision }]`, empty while every field keeps it ([`Engine::unkept`]). Nothing is learned or changed.
+///
+/// # Safety
+/// `engine` is a live handle; `records` is valid for the call; `result_len` points to one writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lowline_engine_unkept(
+    engine: *const LowlineEngine,
+    records: LowlineStr,
+    result_len: *mut usize,
+) -> i32 {
+    call(|| {
+        // SAFETY: forwarded from the caller, for every pointer below.
+        let engine = &unsafe { live(engine) }?.engine;
+        let read = self::records(engine, unsafe { text(records, "records") }?)?;
+        unsafe { set_result(written(&engine.unkept(&read)), result_len) }
     })
 }
 
@@ -538,7 +588,9 @@ pub unsafe extern "C" fn lowline_engine_choose(
 /// What to show for each decided field of record `id` that is still open, given its `values` so far — a JSON object
 /// of a text, or a list of texts for a field that takes several, by field. `allowed` is a JSON object of the choices
 /// this person may pick now, by field (empty text for none); a field it leaves out may take any value. The result is a
-/// JSON array of proposals in the form's order: the suggestion and what it rests on, or why there is none.
+/// JSON array of proposals in the form's order: the suggestion and what it rests on, or why there is none. Refused for a
+/// value in a shape its field does not take: a list of several for one that takes one, a text for a decided field that
+/// takes several.
 ///
 /// # Safety
 /// `engine` is a live handle; the texts are valid for the call; `result_len` points to one writable `usize`.
@@ -557,7 +609,7 @@ pub unsafe extern "C" fn lowline_engine_propose(
         let values: BTreeMap<String, FieldValue> =
             json(unsafe { text(values, "values") }?, "values")?;
         let allowed = choices(unsafe { text(allowed, "allowed") }?)?;
-        let proposals = engine.propose(id, &values, &allowed);
+        let proposals = engine.propose(id, &values, &allowed).map_err(input)?;
         unsafe { set_result(written(&proposals), result_len) }
     })
 }
@@ -588,7 +640,9 @@ pub unsafe extern "C" fn lowline_engine_propose_field(
         let allowed = choices(unsafe { text(allowed, "allowed") }?)?;
         let field = unsafe { text(field, "field") }?;
         let typed = unsafe { text(typed, "typed") }?;
-        let proposal = engine.propose_field(id, &values, &allowed, field, Some(typed));
+        let proposal = engine
+            .propose_field(id, &values, &allowed, field, Some(typed))
+            .map_err(input)?;
         unsafe { set_result(written(&proposal), result_len) }
     })
 }
@@ -674,7 +728,9 @@ pub unsafe extern "C" fn lowline_engine_offer(
         let allowed = choices(unsafe { text(allowed, "allowed") }?)?;
         let field = unsafe { text(field, "field") }?;
         let ranked: Vec<ExternalCandidate> = json(unsafe { text(ranked, "ranked") }?, "ranked")?;
-        let offered = engine.offer(id, &values, &allowed, field, &ranked);
+        let offered = engine
+            .offer(id, &values, &allowed, field, &ranked)
+            .map_err(input)?;
         unsafe { set_result(written(&offered), result_len) }
     })
 }

@@ -8,11 +8,41 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
+- A host can hand on how its suggestions went without wiring it by hand, once for each week that is over: .NET
+  `LowlineOptions.ShareCounts(source, receive)` (`LowlineSharing`, and `sharing` of `LowlineForms`). What `receive` takes,
+  `LowlineSharedCounts`, is the aggregate of the finished weeks with the fields and form versions as numbers, the versions
+  of the engine and Gil, and the host's name for the scope; it takes the place of the one before it from the same source.
+  Off unless the host gives it, and off for a scope whose `source` is `null`; the engine opens no connection. A save
+  neither waits for the receiver nor fails by it (`LowlineForms.WhenSharedAsync` waits). `LowlineForms.SharedCountsAsync`
+  and `LowlineEngine.Share` give the counts without handing them on. Rust `gil::share`, `gil::Engine::share`
+  (`gil::SharedCounts`, `gil::SharedCut`, `gil::SHARED_FORMAT`); C ABI `lowline_engine_share`.
+- Experimental: the engine can say which decided fields' suggestions stopped keeping their promise — of a field's last
+  hundred suggestions whose rightness came back (taken, changed, or held back and checked), fewer were right than the
+  target precision less 0.15. It is what a code list revised without anyone telling the engine looks like: it goes on
+  suggesting by the old meaning, and people keep changing it. A run of unusual records can look the same, so it is a
+  reason to look at the field. Suggestions go on as before, and it does not make the thresholds stale: choosing them again
+  does not mend a changed meaning, forgetting the records settled under the old one does. Rust
+  `gil::Engine::unkept(records)`, answering `gil::Unkept`; C ABI `lowline_engine_unkept`; .NET
+  `LowlineEngine.UnkeptPromises` and `LowlineForms.UnkeptPromisesAsync`, answering `UnkeptPromise`.
 - npm `@iyulab/lowline-form` carries Korean words, `koreanStrings` (in `/headless` too): give it as `strings`. The element
   takes `words` and gives it to formdown, for the words formdown shows of its own (`@formdown/core/words/ko`).
 
+### Changed
+
+- The aggregate's cuts within one week are in the order their form versions were first used (they were by the version's
+  name), in Rust, the C ABI and .NET.
+- The C ABI version is 8. The NuGet package carries the native library that goes with it.
+- Rust: `gil::Engine::propose`, `propose_field` and `offer` answer a `Result`, whose error names a value in a shape its
+  field does not take; they panicked on one before. A host that checks its values already adds `?` or `unwrap()`.
+
 ### Fixed
 
+- A value in a shape its field does not take — a list for a field that takes one value, a text for a decided field that
+  takes several — is refused as the caller's input (C ABI `LOWLINE_INVALID_INPUT`, .NET `ArgumentException`) by every call
+  that takes values. It ended in a panic instead (`LOWLINE_PANIC`, .NET `InvalidOperationException`): proposing with
+  either, and settling or learning a text for a decided field that takes several. The panic while settling also left the
+  engine refusing every later call, so with .NET's `LowlineForms` one such save stopped a form's suggestions until the
+  host restarted.
 - npm `@iyulab/lowline-form`: the note of a suggestion says a value or field name as it is when it holds `$` or braces
   (`$$5` was shown as `$5`).
 

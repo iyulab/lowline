@@ -53,6 +53,56 @@ public sealed class FormsTests
     }
 
     [Fact]
+    public async Task A_value_in_the_wrong_shape_is_the_callers_error_and_the_form_goes_on_answering()
+    {
+        using var forms = new LowlineForms(new InMemoryLowlineStore());
+        forms.Define("intake", """
+            { "form": { "fields": [
+                { "name": "customer", "kind": "text" },
+                { "name": "owner", "kind": "choice", "choices": ["kim", "lee"], "role": "decided" },
+                { "name": "topics", "kind": "choice", "choices": ["a", "b"], "multiple": true, "role": "decided" }
+            ] } }
+            """);
+        var list = new Dictionary<string, FieldValue> { ["owner"] = new[] { "kim", "lee" } };
+        var text = new Dictionary<string, FieldValue> { ["topics"] = "a" };
+
+        foreach (var (values, field) in new[] { (list, "owner"), (text, "topics") })
+        {
+            var propose = () => forms.ProposeAsync(Seoul, "new", values, cancellationToken: Ct);
+            var settle = () => forms.SettleAsync(Seoul, "new", values, null, cancellationToken: Ct);
+            await propose.Should().ThrowAsync<ArgumentException>().WithMessage($"*'{field}'*");
+            await settle.Should().ThrowAsync<ArgumentException>().WithMessage($"*'{field}'*");
+        }
+
+        (await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct)).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_field_people_keep_changing_is_named_until_its_old_records_are_forgotten()
+    {
+        using var forms = new LowlineForms(new InMemoryLowlineStore());
+        forms.Define("intake", EngineTests.Intake);
+        for (var i = 0; i < 100; i++)
+        {
+            (await forms.UnkeptPromisesAsync(Seoul, Ct)).Should().BeEmpty("only {0} suggestions were judged", i);
+            await forms.SettleAsync(
+                Seoul,
+                $"r{i}",
+                new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = i < 50 ? "kim" : "lee" },
+                EngineTests.Shown("owner", "kim"),
+                cancellationToken: Ct);
+        }
+
+        var unkept = await forms.UnkeptPromisesAsync(Seoul, Ct);
+        unkept.Should().ContainSingle().Which.Should().Be(
+            new UnkeptPromise { Field = "owner", Right = 50, Judged = 100, TargetPrecision = 0.8 });
+        (await forms.UnkeptPromisesAsync(Busan, Ct)).Should().BeEmpty("another space has its own records");
+
+        await forms.ForgetBeforeAsync(Seoul, DateTimeOffset.UtcNow.AddMinutes(1), Ct);
+        (await forms.UnkeptPromisesAsync(Seoul, Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task An_engine_starts_from_the_store_and_keeps_its_tuning_there()
     {
         var store = await StoreWith(Seoul, EngineTests.Alternating(40));
@@ -259,8 +309,106 @@ public sealed class FormsTests
         await act.Should().ThrowAsync<ArgumentException>().WithMessage("No form is defined as 'nothing'.*");
     }
 
+    private static readonly DateTimeOffset Monday = new(2026, 11, 9, 0, 0, 0, TimeSpan.Zero);
+
+    private static Task<SettledRecord> Save(LowlineForms forms, LowlineScope scope, string id) => forms.SettleAsync(
+        scope, id, new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = "kim" },
+        EngineTests.Shown("owner", "kim"), cancellationToken: Ct);
+
+    [Fact]
+    public async Task Counts_are_handed_on_once_a_week_whole_and_without_names()
+    {
+        var definition = System.Text.Json.Nodes.JsonNode.Parse(EngineTests.Intake)!.AsObject();
+        definition["formVersion"] = "owners-2";
+        var clock = new Clock(Monday);
+        var taken = new List<LowlineSharedCounts>();
+        var sharing = new LowlineSharing(
+            scope => scope == Seoul ? "a1" : null,
+            (counts, _) => { taken.Add(counts); return Task.CompletedTask; });
+        using var forms = new LowlineForms(new InMemoryLowlineStore(), clock, sharing: sharing);
+        forms.Define("intake", definition.ToJsonString());
+
+        await Save(forms, Seoul, "rec-1");
+        await forms.WhenSharedAsync(Seoul);
+        taken.Should().ContainSingle().Which.Decisions.Should().Be(0, "no week is over yet");
+        clock.Now = Monday.AddDays(7).AddTicks(-1);
+        await Save(forms, Seoul, "rec-2");
+        await forms.WhenSharedAsync(Seoul);
+        taken.Should().ContainSingle("the week is the same");
+
+        clock.Now = Monday.AddDays(7);
+        await Save(forms, Seoul, "rec-3");
+        await forms.WhenSharedAsync(Seoul);
+        await Save(forms, Seoul, "rec-4");
+        await forms.WhenSharedAsync(Seoul);
+        await Save(forms, Busan, "rec-5");
+        await forms.WhenSharedAsync(Busan);
+        taken.Should().HaveCount(2, "once for the week, and never for the space kept out");
+        var counts = taken[1];
+        (counts.Format, counts.Source, counts.Decisions).Should().Be(("lowline-counts/1", "a1", 2));
+        var cut = counts.Cuts.Should().ContainSingle().Subject;
+        (cut.Week, cut.FormVersion, cut.Usage[1].Accepted).Should().Be(("2026-W46", 1, 2));
+        System.Text.Json.JsonSerializer.Serialize(counts, LowlineJson.Default.LowlineSharedCounts)
+            .Should().NotContainAny("owner", "intake", "seoul", "kim", "Acme", "rec-");
+
+        await forms.ForgetAsync(Seoul, "rec-1", Ct);
+        await Save(forms, Seoul, "rec-6");
+        await forms.WhenSharedAsync(Seoul);
+        taken.Should().HaveCount(3);
+        taken[2].Decisions.Should().Be(1, "what was forgotten leaves the counts");
+    }
+
+    [Fact]
+    public async Task A_save_neither_waits_for_the_receiver_nor_fails_by_it()
+    {
+        var clock = new Clock(Monday);
+        var asked = 0;
+        var answer = new TaskCompletionSource();
+        var sharing = new LowlineSharing(_ => "a1", (_, _) => { asked++; return answer.Task; });
+        using var forms = new LowlineForms(new InMemoryLowlineStore(), clock, sharing: sharing);
+        forms.Define("intake", EngineTests.Intake);
+
+        await Save(forms, Seoul, "r1");
+        await Save(forms, Seoul, "r2");
+        answer.SetException(new HttpRequestException("away"));
+        var shared = () => forms.WhenSharedAsync(Seoul);
+        await shared.Should().ThrowAsync<HttpRequestException>();
+        asked.Should().Be(1);
+
+        answer = new TaskCompletionSource();
+        answer.SetResult();
+        clock.Now = Monday.AddMinutes(59);
+        await Save(forms, Seoul, "r3");
+        asked.Should().Be(1, "it failed less than an hour ago");
+        clock.Now = Monday.AddMinutes(60);
+        await Save(forms, Seoul, "r4");
+        await forms.WhenSharedAsync(Seoul);
+        asked.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Stopping_the_forms_stops_a_receiver_still_taking()
+    {
+        var stopped = new TaskCompletionSource();
+        var taking = new TaskCompletionSource();
+        var sharing = new LowlineSharing(_ => "a1", async (_, stopping) =>
+        {
+            stopping.Register(() => stopped.SetResult());
+            taking.SetResult();
+            await Task.Delay(Timeout.Infinite, stopping);
+        });
+        var forms = new LowlineForms(new InMemoryLowlineStore(), sharing: sharing);
+        forms.Define("intake", EngineTests.Intake);
+        await Save(forms, Seoul, "r1");
+        await taking.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        forms.Dispose();
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+    }
+
     private sealed class Clock(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }
