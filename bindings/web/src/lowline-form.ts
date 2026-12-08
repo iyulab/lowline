@@ -1,6 +1,7 @@
 import { LitElement, html } from 'lit'
 import { customElement, property, query } from 'lit/decorators.js'
 import '@formdown/ui'
+import type { FormdownUI } from '@formdown/ui'
 import { LowlineClient, type Attachment } from './client.js'
 import { FormController } from './controller.js'
 import { valuesOf, type Values } from './draft.js'
@@ -56,8 +57,14 @@ export class LowlineForm extends LitElement {
    */
   @property({ type: Number }) audit = 0
 
-  /** The words the form shows, in the host's language. */
+  /** The words said beside the decided fields, in the host's language (`koreanStrings` holds Korean ones). */
   @property({ attribute: false }) strings: Strings = englishStrings
+
+  /**
+   * The words formdown shows of its own — those of a field's «other» choice — in the host's language, given to it as they
+   * are; a word left out keeps its English one. `@formdown/core/words/ko` holds Korean ones.
+   */
+  @property({ attribute: false }) words: FormdownUI['words'] = {}
 
   /**
    * Whether a suggestion the engine allows to go in unasked is put in as the field's starting value. Off by default: a
@@ -141,6 +148,7 @@ export class LowlineForm extends LitElement {
     return html`<formdown-ui
       .content=${this.content}
       .data=${this.data}
+      .words=${this.words}
       .fieldStates=${this.fieldStates}
       @formdown-change=${this.changed}
       @formdown-suggestion-pick=${this.picked}

@@ -23,7 +23,7 @@ function imports(file: string, seen = new Set<string>()): Set<string> {
 describe('the headless entry', () => {
   it('carries what a host drawing its own form needs', async () => {
     const headless = await import('../src/headless.js')
-    expect(Object.keys(headless).sort()).toEqual(['Draft', 'FormController', 'LowlineClient', 'LowlineError', 'Session', 'englishStrings', 'valuesOf'])
+    expect(Object.keys(headless).sort()).toEqual(['Draft', 'FormController', 'LowlineClient', 'LowlineError', 'Session', 'englishStrings', 'koreanStrings', 'valuesOf'])
   })
 
   it('brings in neither Lit nor formdown, which the main entry does for the element', () => {

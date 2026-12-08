@@ -106,6 +106,11 @@ export const englishStrings: Strings = {
   promisePrior: 'right {right} times in 10 like this in {prior}',
 }
 
+/** `text` with each `{name}` of `words` filled in once, as it is: a word's own `$` or `{…}` is not read again. */
+function filled(text: string, words: Record<string, string>): string {
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(words, name) ? words[name] : whole))
+}
+
 /** What the form does with one round of proposals: what each field shows, and the values to put in unasked. */
 export interface Round {
   fieldStates: Record<string, FieldState>
@@ -390,8 +395,8 @@ export class Session {
    */
   private promiseNote(promise: number, prior: string | undefined): string {
     const right = String(Math.max(0, Math.min(10, Math.floor(promise * 10 + 1e-9))))
-    if (prior !== undefined) return this.strings.promisePrior.replace('{right}', right).replace('{prior}', prior)
-    return this.strings.promise.replace('{right}', right)
+    if (prior !== undefined) return filled(this.strings.promisePrior, { right, prior })
+    return filled(this.strings.promise, { right })
   }
 
   /** Where the suggestion comes from, in words. A field's value is shown as the record holds it now. */
@@ -400,7 +405,7 @@ export class Session {
     if (proposal.layer === 'key' && first?.kind === 'value') {
       const now = values[first.field]
       const shown = now === undefined ? first.value : Array.isArray(now) ? now.join(', ') : now
-      return this.strings.fromValue.replace('{field}', first.field).replace('{value}', shown)
+      return filled(this.strings.fromValue, { field: first.field, value: shown })
     }
     if (proposal.layer === 'similar') return this.strings.fromSimilar
     if (proposal.layer === 'judgement') return this.strings.fromJudgement

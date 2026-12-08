@@ -24,6 +24,8 @@ All notable changes to this project are written here. The format follows
   does not mend a changed meaning, forgetting the records settled under the old one does. Rust
   `gil::Engine::unkept(records)`, answering `gil::Unkept`; C ABI `lowline_engine_unkept`; .NET
   `LowlineEngine.UnkeptPromises` and `LowlineForms.UnkeptPromisesAsync`, answering `UnkeptPromise`.
+- npm `@iyulab/lowline-form` carries Korean words, `koreanStrings` (in `/headless` too): give it as `strings`. The element
+  takes `words` and gives it to formdown, for the words formdown shows of its own (`@formdown/core/words/ko`).
 
 ### Changed
 
@@ -41,6 +43,8 @@ All notable changes to this project are written here. The format follows
   either, and settling or learning a text for a decided field that takes several. The panic while settling also left the
   engine refusing every later call, so with .NET's `LowlineForms` one such save stopped a form's suggestions until the
   host restarted.
+- npm `@iyulab/lowline-form`: the note of a suggestion says a value or field name as it is when it holds `$` or braces
+  (`$$5` was shown as `$5`).
 
 ## [0.13.0] - 2026-12-07
 

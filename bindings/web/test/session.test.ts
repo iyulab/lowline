@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Draft, valuesOf } from '../src/draft.js'
 import { Session, englishStrings, type Proposal } from '../src/session.js'
+import { koreanStrings } from '../src/korean.js'
 import { LowlineClient, LowlineError } from '../src/client.js'
 
 const lee: Proposal = {
@@ -446,6 +447,30 @@ describe('Session', () => {
     const round = session.apply([{ ...lee, suggestion: null, prefill: false, layer: null, basis: [], abstain: 'unsure' }], {})
     expect(round.prefill).toEqual({})
     expect(round.fieldStates.owner?.suggestions).toBeUndefined()
+  })
+
+  it('says a value as it is, whatever characters it has', () => {
+    const session = new Session('r', {}, 0, never)
+    const basis = [{ kind: 'value' as const, field: 'price {value}', value: 'x' }]
+    const round = session.apply([{ ...lee, basis }], { 'price {value}': "$$5 $& $'" })
+    expect(round.fieldStates.owner.note).toBe("As before with price {value} $$5 $& $'")
+  })
+})
+
+describe('koreanStrings', () => {
+  const flat = (strings: object, at = ''): [string, string][] =>
+    Object.entries(strings).flatMap(([key, text]) => (typeof text === 'string' ? [[at + key, text]] : flat(text, `${at}${key}.`)) as [string, string][])
+  const holes = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(([hole]) => hole).sort()
+
+  it('fills in what the English words do', () => {
+    const english = new Map(flat(englishStrings))
+    expect(flat(koreanStrings).map(([key, text]) => [key, holes(text)])).toEqual(
+      flat(koreanStrings).map(([key]) => [key, holes(english.get(key) ?? 'missing')]),
+    )
+  })
+
+  it('puts no particle that changes with the sound before it after a word filled in', () => {
+    for (const [key, text] of flat(koreanStrings)) expect(text, key).not.toMatch(/\}(은|는|이|가|을|를|과|와|로|으로)(\s|$)/)
   })
 })
 
