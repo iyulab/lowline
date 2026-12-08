@@ -43,6 +43,9 @@ All notable changes to this project are written here. The format follows
   either, and settling or learning a text for a decided field that takes several. The panic while settling also left the
   engine refusing every later call, so with .NET's `LowlineForms` one such save stopped a form's suggestions until the
   host restarted.
+- .NET: `LowlineForms` builds an engine left broken by a call that failed partway again from the store on its next use.
+  It kept the broken one, so the form's suggestions and saves failed until the host restarted. The call that broke it
+  still throws. A save waiting meanwhile goes to the new engine, as one waiting while its form is defined again now does.
 - npm `@iyulab/lowline-form`: the note of a suggestion says a value or field name as it is when it holds `$` or braces
   (`$$5` was shown as `$5`).
 
