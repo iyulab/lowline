@@ -192,10 +192,11 @@ fn a_class_held_back_for_a_check_is_right_when_the_value_lies_in_it() {
         (100, 100)
     );
     let later = 30 * 86_400 * 10_000_000;
-    assert_eq!(
-        right(&engine.share(&inside, "s", later).cuts[0].usage[&1]),
-        (100, 100)
-    );
+    let shared = engine.share(&inside, "s", later);
+    assert_eq!(right(&shared.cuts[0].usage[&1]), (100, 100));
+    assert_eq!((shared.coarse, shared.unkept), (vec![1], vec![]));
+    let shared = engine.share(&outside, "s", later);
+    assert_eq!((shared.unkept[0].field, shared.unkept[0].right), (1, 0));
 }
 
 /// How long it takes on a large history — run with `--release --ignored --nocapture`.
@@ -209,4 +210,17 @@ fn measures_ten_thousand_records() {
     let started = std::time::Instant::now();
     assert_eq!(engine.unkept(&records), []);
     println!("10,000 records, one field: {:?}", started.elapsed());
+
+    // Handed on, every finished week is looked at again: two years of a hundred records a week.
+    let mut records = records;
+    for (i, record) in records.iter_mut().enumerate() {
+        record.settled_at = i as i64 * 7 * 86_400 * 10_000_000 / 100;
+    }
+    let started = std::time::Instant::now();
+    let shared = engine.share(&records, "s", i64::MAX);
+    println!(
+        "shared, {} weeks: {:?}",
+        shared.cuts.len(),
+        started.elapsed()
+    );
 }

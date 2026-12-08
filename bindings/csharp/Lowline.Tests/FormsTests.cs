@@ -349,7 +349,8 @@ public sealed class FormsTests
         var cut = counts.Cuts.Should().ContainSingle().Subject;
         (cut.Week, cut.FormVersion, cut.Usage[1].Accepted).Should().Be(("2026-W46", 1, 2));
         System.Text.Json.JsonSerializer.Serialize(counts, LowlineJson.Default.LowlineSharedCounts)
-            .Should().NotContainAny("owner", "intake", "seoul", "kim", "Acme", "rec-");
+            .Should().Contain("\"coarse\":[]").And.Contain("\"unkept\":[]", "said even when there is nothing to say")
+            .And.NotContainAny("owner", "intake", "seoul", "kim", "Acme", "rec-");
 
         await forms.ForgetAsync(Seoul, "rec-1", Ct);
         await Save(forms, Seoul, "rec-6");

@@ -6,11 +6,20 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- What a host hands on about how its suggestions went (`ShareCounts`) also says which fields' suggestions can be a class of
+  values (`coarse`) and — experimental — the weeks by whose end a field's suggestions had stopped keeping their promise, with
+  how many of its last hundred were right (`unkept`). Fields are numbers, as before; no value, text or name is in it. Where
+  someone agreed to the counts of 0.14.0 being handed on, tell them of these two. .NET `LowlineSharedCounts.Coarse` and
+  `Unkept` (`SharedUnkept`); Rust `gil::SharedUnkept`.
+
 ### Changed
 
 - Rust `iyulab-gil` 0.16 (was 0.15).
 - Rust: `gil::aggregate` and `gil::share` take the form's schema first (`gil::schema(name, &fields)`, or
-  `Engine::schema`), which says the fields with classes. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
+  `Engine::schema`), which says the fields with classes,
+  and `gil::share` the target precision last. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
   called as before.
 
 ### Fixed

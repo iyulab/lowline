@@ -500,7 +500,7 @@ pub unsafe extern "C" fn lowline_engine_aggregate(
 
 /// The counts of the settled `records` — JSON lines as [`lowline_engine_learn`] reads — for the ISO weeks over by `now`
 /// (100-nanosecond ticks since the Unix epoch, UTC), to hand on as `source`, as JSON: `{ format, source, engine, gil,
-/// decisions, cuts: [{ week, form_version, usage }] }`, the cuts as [`lowline_engine_aggregate`] writes them but with
+/// decisions, cuts: [{ week, form_version, usage }], coarse: [field], unkept: [{ week, field, right, judged }] }`, the cuts as [`lowline_engine_aggregate`] writes them but with
 /// each form version and field a number. It takes the place of the one before it from the same source. The library sends
 /// it nowhere. Nothing is learned or changed.
 ///

@@ -290,12 +290,17 @@ options.ShareCounts(
 
 ```json
 { "format": "lowline-counts/1", "source": "a1", "engine": "0.14.0", "gil": "0.15.0", "decisions": 87,
-  "cuts": [ { "week": "2026-W47", "form_version": 1, "usage": { "1": { "decisions": 41, "…": "as above" } } } ] }
+  "cuts": [ { "week": "2026-W47", "form_version": 1, "usage": { "1": { "decisions": 41, "…": "as above" } } } ],
+  "coarse": [ 2 ],
+  "unkept": [ { "week": "2026-W49", "field": 1, "right": 61, "judged": 100 } ] }
 ```
 
 - **Nothing is handed on unless the host gives both**, and a scope whose `source` is `null` is never counted. Where the
   records belong to someone else — a customer's installation — turn it on only once they agreed.
 - **No names**: fields and form versions are numbers.
+- **Beside the counts**: `coarse`, the fields whose suggestions can be a class of values; and `unkept` (experimental), the
+  weeks by whose end a field's suggestions had stopped keeping their promise, with how many of its last hundred were right.
+  Both are always there, empty when there is nothing to say.
 - **Only weeks that are over**, handed on by the first save after a week ends (or after the host starts), in the
   background: a save neither waits for `receive` nor fails by it. When it fails, the first save an hour or more later
   tries again.
@@ -304,7 +309,7 @@ options.ShareCounts(
   are given anew, so two are not to be added up or joined.
 
 `forms.SharedCountsAsync(scope, source)` gives the same thing without handing it on — to show a person what leaves the
-host. In Rust, `lowline::gil::share(&records, source, now)`.
+host. In Rust, `engine.share(&records, source, now)`.
 
 A host that wants to know how well its suggestions serve people — and whether showing their promise helps — can run a
 measured pilot and share the aggregate, week by week:
