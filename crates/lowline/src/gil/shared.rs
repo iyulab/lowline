@@ -40,8 +40,8 @@ pub struct SharedCounts {
     /// The numbers of the fields in the cuts whose answers can be a class of values ([`crate::Field::coarse`]), in order.
     pub coarse: Vec<usize>,
     /// Experimental. The weeks by whose end a field's suggestions had stopped keeping their promise
-    /// ([`Engine::unkept`](super::Engine::unkept)), oldest first. A finished week that is not here is one the watch said
-    /// nothing in.
+    /// ([`Engine::unkept`](super::Engine::unkept)), oldest first. Only weeks something was settled in are looked at:
+    /// such a week that is not here is one the watch said nothing in.
     pub unkept: Vec<SharedUnkept>,
 }
 

@@ -699,8 +699,8 @@ public sealed record LowlineSharedCounts
     [JsonPropertyName("coarse")] public IReadOnlyList<int> Coarse { get => field ?? []; init; } = [];
 
     /// <summary>Experimental. The weeks by whose end a field's suggestions had stopped keeping their promise
-    /// (<see cref="LowlineEngine.UnkeptPromises"/>), oldest first; a finished week that is not here is one nothing was said
-    /// in.</summary>
+    /// (<see cref="LowlineEngine.UnkeptPromises"/>), oldest first. Only weeks something was settled in are looked at:
+    /// such a week that is not here is one nothing was said in.</summary>
     [JsonPropertyName("unkept")] public IReadOnlyList<SharedUnkept> Unkept { get => field ?? []; init; } = [];
 }
 
