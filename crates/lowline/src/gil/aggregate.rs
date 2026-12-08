@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use gil::schema::Record;
+use gil::schema::{Record, Schema};
 use gil::usage::AttributeUsage;
 
 /// The settled records' usage counts ([`gil::usage::usage`]), cut by week and form version. Nothing in it names a
@@ -37,7 +37,10 @@ pub struct Cut {
 /// first settlement, and counts each cut's usage. A decision's first settlement is its line with the earliest
 /// `settled_at` (of two at the same time, the one passed first); every line of that decision goes into its cut, so a
 /// check made later on it is counted as an audit of it.
-pub fn aggregate(records: &[Record]) -> Aggregate {
+///
+/// `schema` is the form's ([`super::schema`]): a class held back for a check is right when the value settled lies in it,
+/// and the schema says which fields have classes. Records of every form version are read by it.
+pub fn aggregate(schema: &Schema, records: &[Record]) -> Aggregate {
     let mut first: BTreeMap<&str, (i64, usize)> = BTreeMap::new();
     for (at, record) in records.iter().enumerate() {
         first
@@ -74,7 +77,7 @@ pub fn aggregate(records: &[Record]) -> Aggregate {
             .map(|((monday, _, form_version), lines)| Cut {
                 week: iso_week(monday * 86_400 * 10_000_000),
                 form_version: form_version.map(Into::into),
-                usage: gil::usage::usage(&lines),
+                usage: gil::usage::usage(schema, &lines),
             })
             .collect(),
     }
@@ -146,6 +149,11 @@ mod tests {
         assert_eq!(iso_week(ticks(1969, 12, 28)), "1969-W52");
     }
 
+    fn schema() -> Schema {
+        let owner = gil::schema::Attribute::new("owner", gil::schema::AttributeRole::Decided);
+        Schema::new("intake", vec![owner]).unwrap()
+    }
+
     fn line(id: &str, at: i64, version: Option<&str>, kind: gil::schema::SettlementKind) -> Record {
         let mut record = Record {
             id: id.into(),
@@ -175,7 +183,7 @@ mod tests {
             // An audit of `a` a week later stays with `a`.
             line("a", ticks(2026, 11, 18), Some("v2"), Check),
         ];
-        let aggregate = aggregate(&records);
+        let aggregate = aggregate(&schema(), &records);
         assert_eq!(aggregate.decisions, 3);
         let keys: Vec<_> = aggregate
             .cuts
@@ -204,7 +212,7 @@ mod tests {
             line("a", ticks(2026, 11, 10), Some("b"), Enter),
             line("d", ticks(2026, 11, 19), None, Enter),
         ];
-        let cuts = aggregate(&records).cuts;
+        let cuts = aggregate(&schema(), &records).cuts;
         let keys: Vec<_> = cuts
             .iter()
             .map(|cut| (cut.week.as_str(), cut.form_version.as_deref()))
@@ -222,6 +230,6 @@ mod tests {
 
     #[test]
     fn nothing_settled_is_nothing_to_send() {
-        assert_eq!(aggregate(&[]), Aggregate::default());
+        assert_eq!(aggregate(&schema(), &[]), Aggregate::default());
     }
 }

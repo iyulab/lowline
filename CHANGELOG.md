@@ -31,12 +31,19 @@ All notable changes to this project are written here. The format follows
 
 - The aggregate's cuts within one week are in the order their form versions were first used (they were by the version's
   name), in Rust, the C ABI and .NET.
+- Rust `iyulab-gil` 0.16 (was 0.15).
+- Rust: `gil::aggregate` and `gil::share` take the form's schema first (`gil::schema(name, &fields)`, or
+  `Engine::schema`), which says the fields with classes. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
+  called as before.
 - The C ABI version is 8. The NuGet package carries the native library that goes with it.
 - Rust: `gil::Engine::propose`, `propose_field` and `offer` answer a `Result`, whose error names a value in a shape its
   field does not take; they panicked on one before. A host that checks its values already adds `?` or `unwrap()`.
 
 ### Fixed
 
+- A class held back for a check (a field with `coarse`) counts as right when the value settled lies in it. Every such check
+  counted as wrong, so the usage counts and the weekly aggregate said too low a precision for the field. Suggestions and
+  thresholds were not affected. Counts made before from such a field are to be made again from the records.
 - A value in a shape its field does not take — a list for a field that takes one value, a text for a decided field that
   takes several — is refused as the caller's input (C ABI `LOWLINE_INVALID_INPUT`, .NET `ArgumentException`) by every call
   that takes values. It ended in a panic instead (`LOWLINE_PANIC`, .NET `InvalidOperationException`): proposing with
