@@ -24,6 +24,9 @@ All notable changes to this project are written here. The format follows
   does not mend a changed meaning, forgetting the records settled under the old one does. Rust
   `gil::Engine::unkept(records)`, answering `gil::Unkept`; C ABI `lowline_engine_unkept`; .NET
   `LowlineEngine.UnkeptPromises` and `LowlineForms.UnkeptPromisesAsync`, answering `UnkeptPromise`.
+- npm `@iyulab/lowline-form`: the note of a suggestion names the field and its value as the form shows them — «As before
+  with Customer Beta» for a field `cust` labelled so, a choice's name for its code. The element reads them from the form's
+  text; a host that draws its own form gives `names` (`Names`) to `FormController` or `Session`.
 - npm `@iyulab/lowline-form` carries Korean words, `koreanStrings` (in `/headless` too): give it as `strings`. The element
   takes `words` and gives it to formdown, for the words formdown shows of its own (`@formdown/core/words/ko`).
 

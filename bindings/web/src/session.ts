@@ -106,6 +106,17 @@ export const englishStrings: Strings = {
   promisePrior: 'right {right} times in 10 like this in {prior}',
 }
 
+/**
+ * What the form calls its fields and their values on screen, for the notes that name them. A host whose fields have labels,
+ * or whose values are codes, gives it; whatever it does not name is said as the engine knows it.
+ */
+export interface Names {
+  /** The label of `field`. */
+  field?(field: string): string | undefined
+  /** What the person reads for `value` of `field`: a choice's name for its code. */
+  value?(field: string, value: string): string | undefined
+}
+
 /** `text` with each `{name}` of `words` filled in once, as it is: a word's own `$` or `{…}` is not read again. */
 function filled(text: string, words: Record<string, string>): string {
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(words, name) ? words[name] : whole))
@@ -175,6 +186,8 @@ export class Session {
     public strings: Strings = englishStrings,
     /** A steady clock in milliseconds (`performance.now()` by default): the record's times are read from it. */
     private readonly clock: () => number = () => performance.now(),
+    /** What the form calls its fields and values; changed while a record is written, the next round says them. */
+    public names: Names = {},
   ) {
     this.draft = new Draft(opened)
     this.draft.openAt(this.clock())
@@ -399,13 +412,17 @@ export class Session {
     return filled(this.strings.promise, { right })
   }
 
-  /** Where the suggestion comes from, in words. A field's value is shown as the record holds it now. */
+  /**
+   * Where the suggestion comes from, in words: the field and its value by the names the form shows them under, the value
+   * as the record holds it now.
+   */
   private note(proposal: Proposal, values: Values): string | undefined {
     const first = proposal.basis?.[0]
     if (proposal.layer === 'key' && first?.kind === 'value') {
       const now = values[first.field]
-      const shown = now === undefined ? first.value : Array.isArray(now) ? now.join(', ') : now
-      return filled(this.strings.fromValue, { field: first.field, value: shown })
+      const held = now === undefined ? [first.value] : Array.isArray(now) ? now : [now]
+      const value = held.map((one) => this.names.value?.(first.field, one) || one).join(', ')
+      return filled(this.strings.fromValue, { field: this.names.field?.(first.field) || first.field, value })
     }
     if (proposal.layer === 'similar') return this.strings.fromSimilar
     if (proposal.layer === 'judgement') return this.strings.fromJudgement
