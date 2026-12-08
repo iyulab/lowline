@@ -61,6 +61,9 @@ onSave(async () => {
 A suggestion's note names the field and the value it rests on. Where the form shows labels, or names for codes, give them
 as `names: { field: (field) => label, value: (field, value) => name }`; what they leave out is said as the engine knows it.
 (The element reads them from the form's text.)
+`value` is given what the record holds in that field now; when the host does not pass that field's value, it is given the
+value as the engine compares it, in lower case — look a code up without regard to case. The note is made when an answer
+comes, so names that load later show from the next one.
 
 Any object with `propose` and `settle` (and `judge` · `fill` when the host has a model) is a transport.
 
