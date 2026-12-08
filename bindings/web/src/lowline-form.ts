@@ -11,6 +11,7 @@ import { englishStrings, type FieldState, type Strings } from './session.js'
 const ASK_DELAY_MS = 300
 
 interface FormdownUi extends HTMLElement {
+  getSchema: FormdownUI['getSchema']
   content: string
   data: Record<string, unknown>
   fieldStates: Record<string, FieldState>
@@ -130,6 +131,11 @@ export class LowlineForm extends LitElement {
       form: this.form,
       rate: this.rate,
       delayMs: ASK_DELAY_MS,
+      // Read when a note is said: formdown has read the form's text by the time an answer comes.
+      names: {
+        field: (field) => this.formdown?.getSchema()?.[field]?.label,
+        value: (field, value) => this.formdown?.getSchema()?.[field]?.options?.find((o) => o.value === value)?.label,
+      },
       onUnavailable: (error) =>
         // Suggestions are an aid: without them the form is filled in by hand.
         this.dispatchEvent(new CustomEvent('lowline-unavailable', { detail: { error }, bubbles: true, composed: true })),
