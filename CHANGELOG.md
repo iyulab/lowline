@@ -6,6 +6,14 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- .NET: `LowlineForms` builds an engine left broken by a call that failed partway again from the store on its next use.
+  It kept the broken one, so the form's suggestions and saves failed until the host restarted. The call that broke it
+  still throws. A save waiting meanwhile goes to the new engine, as one waiting while its form is defined again now does.
+
+## [0.14.0] - 2026-12-08
+
 ### Added
 
 - A host can hand on how its suggestions went without wiring it by hand, once for each week that is over: .NET
@@ -24,6 +32,9 @@ All notable changes to this project are written here. The format follows
   does not mend a changed meaning, forgetting the records settled under the old one does. Rust
   `gil::Engine::unkept(records)`, answering `gil::Unkept`; C ABI `lowline_engine_unkept`; .NET
   `LowlineEngine.UnkeptPromises` and `LowlineForms.UnkeptPromisesAsync`, answering `UnkeptPromise`.
+- npm `@iyulab/lowline-form`: the note of a suggestion names the field and its value as the form shows them — «As before
+  with Customer Beta» for a field `cust` labelled so, a choice's name for its code. The element reads them from the form's
+  text; a host that draws its own form gives `names` (`Names`) to `FormController` or `Session`.
 - npm `@iyulab/lowline-form` carries Korean words, `koreanStrings` (in `/headless` too): give it as `strings`. The element
   takes `words` and gives it to formdown, for the words formdown shows of its own (`@formdown/core/words/ko`).
 
@@ -32,6 +43,9 @@ All notable changes to this project are written here. The format follows
 - The aggregate's cuts within one week are in the order their form versions were first used (they were by the version's
   name), in Rust, the C ABI and .NET.
 - The C ABI version is 8. The NuGet package carries the native library that goes with it.
+- .NET: the constructor of `LowlineForms` takes `sharing` as a fourth, optional argument. Source that calls it compiles as
+  before; an assembly compiled against 0.13.0 that calls it has to be compiled again (`MissingMethodException`).
+  `AddLowline` is as it was.
 - Rust: `gil::Engine::propose`, `propose_field` and `offer` answer a `Result`, whose error names a value in a shape its
   field does not take; they panicked on one before. A host that checks its values already adds `?` or `unwrap()`.
 
@@ -43,9 +57,6 @@ All notable changes to this project are written here. The format follows
   either, and settling or learning a text for a decided field that takes several. The panic while settling also left the
   engine refusing every later call, so with .NET's `LowlineForms` one such save stopped a form's suggestions until the
   host restarted.
-- .NET: `LowlineForms` builds an engine left broken by a call that failed partway again from the store on its next use.
-  It kept the broken one, so the form's suggestions and saves failed until the host restarted. The call that broke it
-  still throws. A save waiting meanwhile goes to the new engine, as one waiting while its form is defined again now does.
 - npm `@iyulab/lowline-form`: the note of a suggestion says a value or field name as it is when it holds `$` or braces
   (`$$5` was shown as `$5`).
 

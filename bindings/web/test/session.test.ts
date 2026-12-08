@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Draft, valuesOf } from '../src/draft.js'
+import { Draft, valuesOf, type Values } from '../src/draft.js'
 import { Session, englishStrings, type Proposal } from '../src/session.js'
 import { koreanStrings } from '../src/korean.js'
 import { LowlineClient, LowlineError } from '../src/client.js'
@@ -447,6 +447,20 @@ describe('Session', () => {
     const round = session.apply([{ ...lee, suggestion: null, prefill: false, layer: null, basis: [], abstain: 'unsure' }], {})
     expect(round.prefill).toEqual({})
     expect(round.fieldStates.owner?.suggestions).toBeUndefined()
+  })
+
+  it('names the field and its value as the form shows them, and says the rest as the engine knows it', () => {
+    const names = {
+      field: (field: string) => ({ customer: 'Client' })[field],
+      value: (field: string, value: string) => (field === 'customer' ? { B1: 'Beta' }[value] : undefined),
+    }
+    const session = new Session('r', {}, 0, never, undefined, () => 0, names)
+    const note = (values: Values) => session.apply([lee], values).fieldStates.owner.note
+    expect(note({ customer: 'B1' })).toBe('As before with Client Beta')
+    expect(note({ customer: ['B1', 'C2'] })).toBe('As before with Client Beta, C2')
+    expect(note({})).toBe('As before with Client beta')
+    session.names = {}
+    expect(note({ customer: 'B1' })).toBe('As before with customer B1')
   })
 
   it('says a value as it is, whatever characters it has', () => {
