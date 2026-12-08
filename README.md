@@ -289,7 +289,8 @@ options.ShareCounts(
 ```
 
 ```json
-{ "format": "lowline-counts/1", "source": "a1", "engine": "0.14.0", "gil": "0.15.0", "decisions": 87,
+{ "format": "lowline-counts/1", "source": "a1", "engine": "0.14.0", "gil": "0.15.0", "target_precision": 0.8,
+  "decisions": 87,
   "cuts": [ { "week": "2026-W47", "form_version": 1, "usage": { "1": { "decisions": 41, "…": "as above" } } } ],
   "coarse": [ 2 ],
   "unkept": [ { "week": "2026-W49", "field": 1, "right": 61, "judged": 100 } ] }
@@ -300,7 +301,8 @@ options.ShareCounts(
 - **No names**: fields and form versions are numbers.
 - **Beside the counts**: `coarse`, the fields whose suggestions can be a class of values; and `unkept` (experimental), the
   weeks by whose end a field's suggestions had stopped keeping their promise, with how many of its last hundred were right.
-  Both are always there, empty when there is nothing to say.
+  Both are always there, empty when there is nothing to say. `target_precision` is what `unkept` measures against, so a
+  quiet week can be told from one the watch could not speak in.
 - **Only weeks that are over**, handed on by the first save after a week ends (or after the host starts), in the
   background: a save neither waits for `receive` nor fails by it. When it fails, the first save an hour or more later
   tries again.

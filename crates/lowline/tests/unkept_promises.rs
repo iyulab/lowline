@@ -195,6 +195,7 @@ fn a_class_held_back_for_a_check_is_right_when_the_value_lies_in_it() {
     let shared = engine.share(&inside, "s", later);
     assert_eq!(right(&shared.cuts[0].usage[&1]), (100, 100));
     assert_eq!((shared.coarse, shared.unkept), (vec![1], vec![]));
+    assert_eq!(shared.target_precision, 0.8, "the engine's own target");
     let shared = engine.share(&outside, "s", later);
     assert_eq!((shared.unkept[0].field, shared.unkept[0].right), (1, 0));
 }

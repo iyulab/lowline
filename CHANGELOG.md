@@ -10,9 +10,10 @@ All notable changes to this project are written here. The format follows
 
 - What a host hands on about how its suggestions went (`ShareCounts`) also says which fields' suggestions can be a class of
   values (`coarse`) and — experimental — the weeks by whose end a field's suggestions had stopped keeping their promise, with
-  how many of its last hundred were right (`unkept`). Fields are numbers, as before; no value, text or name is in it. Where
+  how many of its last hundred were right (`unkept`), against the precision the suggestions are held to
+  (`target_precision`). Fields are numbers, as before; no value, text or name is in it. Where
   someone agreed to the counts of 0.14.0 being handed on, tell them of these two. .NET `LowlineSharedCounts.Coarse` and
-  `Unkept` (`SharedUnkept`); Rust `gil::SharedUnkept`.
+  `Unkept` (`SharedUnkept`) and `TargetPrecision`; Rust `gil::SharedUnkept`.
 
 ### Changed
 

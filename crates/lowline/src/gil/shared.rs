@@ -33,6 +33,9 @@ pub struct SharedCounts {
     pub engine: &'static str,
     /// The version of the decider, Gil.
     pub gil: &'static str,
+    /// The precision the suggestions are held to ([`Tune::target_precision`](super::Tune::target_precision)): what
+    /// [`unkept`](Self::unkept) measures a field against, so that a week the watch said nothing in can be read.
+    pub target_precision: f64,
     /// How many decisions the cuts hold: records with distinct ids first settled in a week that is over.
     pub decisions: usize,
     /// The cuts, by week and then by when their form version was first used, oldest first.
@@ -146,6 +149,7 @@ pub fn share(
         source: source.to_owned(),
         engine: env!("CARGO_PKG_VERSION"),
         gil: gil::tuning::VERSION,
+        target_precision,
         decisions: counted.decisions,
         cuts,
         coarse,

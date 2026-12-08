@@ -688,6 +688,10 @@ public sealed record LowlineSharedCounts
     /// <summary>The version of the decider, Gil.</summary>
     [JsonPropertyName("gil")] public string Gil { get; init; } = "";
 
+    /// <summary>The precision the suggestions are held to: what <see cref="Unkept"/> measures a field against, so that a
+    /// week nothing was said in can be read.</summary>
+    [JsonPropertyName("target_precision")] public double TargetPrecision { get; init; }
+
     /// <summary>The decisions the cuts hold: records with distinct ids first settled in a week that is over.</summary>
     [JsonPropertyName("decisions")] public int Decisions { get; init; }
 

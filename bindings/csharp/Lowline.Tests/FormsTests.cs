@@ -346,6 +346,7 @@ public sealed class FormsTests
         taken.Should().HaveCount(2, "once for the week, and never for the space kept out");
         var counts = taken[1];
         (counts.Format, counts.Source, counts.Decisions).Should().Be(("lowline-counts/1", "a1", 2));
+        counts.TargetPrecision.Should().Be(0.8, "the engine's own target");
         var cut = counts.Cuts.Should().ContainSingle().Subject;
         (cut.Week, cut.FormVersion, cut.Usage[1].Accepted).Should().Be(("2026-W46", 1, 2));
         System.Text.Json.JsonSerializer.Serialize(counts, LowlineJson.Default.LowlineSharedCounts)
