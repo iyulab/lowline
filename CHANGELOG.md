@@ -6,6 +6,21 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Rust `iyulab-gil` 0.16 (was 0.15).
+- Rust: `gil::aggregate` and `gil::share` take the form's schema first (`gil::schema(name, &fields)`, or
+  `Engine::schema`), which says the fields with classes. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
+  called as before.
+
+### Fixed
+
+- A class held back for a check (a field with `coarse`) counts as right when the value settled lies in it. Every such check
+  counted as wrong, so the usage counts and the weekly aggregate said too low a precision for the field. Suggestions and
+  thresholds were not affected. Counts made before from such a field are to be made again from the records.
+
+## [0.14.0] - 2026-12-08
+
 ### Added
 
 - A host can hand on how its suggestions went without wiring it by hand, once for each week that is over: .NET
@@ -24,6 +39,9 @@ All notable changes to this project are written here. The format follows
   does not mend a changed meaning, forgetting the records settled under the old one does. Rust
   `gil::Engine::unkept(records)`, answering `gil::Unkept`; C ABI `lowline_engine_unkept`; .NET
   `LowlineEngine.UnkeptPromises` and `LowlineForms.UnkeptPromisesAsync`, answering `UnkeptPromise`.
+- npm `@iyulab/lowline-form`: the note of a suggestion names the field and its value as the form shows them — «As before
+  with Customer Beta» for a field `cust` labelled so, a choice's name for its code. The element reads them from the form's
+  text; a host that draws its own form gives `names` (`Names`) to `FormController` or `Session`.
 - npm `@iyulab/lowline-form` carries Korean words, `koreanStrings` (in `/headless` too): give it as `strings`. The element
   takes `words` and gives it to formdown, for the words formdown shows of its own (`@formdown/core/words/ko`).
 
@@ -31,19 +49,15 @@ All notable changes to this project are written here. The format follows
 
 - The aggregate's cuts within one week are in the order their form versions were first used (they were by the version's
   name), in Rust, the C ABI and .NET.
-- Rust `iyulab-gil` 0.16 (was 0.15).
-- Rust: `gil::aggregate` and `gil::share` take the form's schema first (`gil::schema(name, &fields)`, or
-  `Engine::schema`), which says the fields with classes. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
-  called as before.
 - The C ABI version is 8. The NuGet package carries the native library that goes with it.
+- .NET: the constructor of `LowlineForms` takes `sharing` as a fourth, optional argument. Source that calls it compiles as
+  before; an assembly compiled against 0.13.0 that calls it has to be compiled again (`MissingMethodException`).
+  `AddLowline` is as it was.
 - Rust: `gil::Engine::propose`, `propose_field` and `offer` answer a `Result`, whose error names a value in a shape its
   field does not take; they panicked on one before. A host that checks its values already adds `?` or `unwrap()`.
 
 ### Fixed
 
-- A class held back for a check (a field with `coarse`) counts as right when the value settled lies in it. Every such check
-  counted as wrong, so the usage counts and the weekly aggregate said too low a precision for the field. Suggestions and
-  thresholds were not affected. Counts made before from such a field are to be made again from the records.
 - A value in a shape its field does not take — a list for a field that takes one value, a text for a decided field that
   takes several — is refused as the caller's input (C ABI `LOWLINE_INVALID_INPUT`, .NET `ArgumentException`) by every call
   that takes values. It ended in a panic instead (`LOWLINE_PANIC`, .NET `InvalidOperationException`): proposing with

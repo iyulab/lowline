@@ -289,7 +289,7 @@ options.ShareCounts(
 ```
 
 ```json
-{ "format": "lowline-counts/1", "source": "a1", "engine": "0.13.0", "gil": "0.15.0", "decisions": 87,
+{ "format": "lowline-counts/1", "source": "a1", "engine": "0.14.0", "gil": "0.15.0", "decisions": 87,
   "cuts": [ { "week": "2026-W47", "form_version": 1, "usage": { "1": { "decisions": 41, "…": "as above" } } } ] }
 ```
 
