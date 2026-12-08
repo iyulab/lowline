@@ -641,6 +641,16 @@ public sealed unsafe class LowlineEngine : IDisposable
     }
 }
 
+/// <summary>The engine refused what it was given about one field — nothing was learned or changed. A host puts it beside
+/// the field, in its own words, from <see cref="Refusal"/>; the message is the engine's own sentence, for a log, and may
+/// quote a value. Input refused for something that is not about one field is an <see cref="ArgumentException"/> of no
+/// narrower kind.</summary>
+public sealed class LowlineRefusedException(string message, Refusal refusal) : ArgumentException(message)
+{
+    /// <summary>The field, and why.</summary>
+    public Refusal Refusal { get; } = refusal;
+}
+
 /// <summary>An engine an earlier call left broken: a call that changed it failed partway, so what it holds can no
 /// longer be trusted. Dispose it and build it again from the stored records.</summary>
 public sealed class LowlineBrokenException(string message) : InvalidOperationException(message);

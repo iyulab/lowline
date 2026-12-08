@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 
 namespace Lowline;
 
@@ -18,7 +19,7 @@ internal static unsafe partial class Native
     internal const byte SettledByApplication = 1;
 
     /// <summary>The version of the C ABI this binding was built for (<c>LOWLINE_ABI_VERSION</c>).</summary>
-    internal const uint AbiVersion = 8;
+    internal const uint AbiVersion = 9;
 
     private static volatile bool _compatible;
 
@@ -34,6 +35,9 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "lowline_last_error")]
     private static partial nuint LastError(byte* buffer, nuint capacity);
+
+    [LibraryImport(Library, EntryPoint = "lowline_last_refused")]
+    private static partial nuint LastRefused(byte* buffer, nuint capacity);
 
     [LibraryImport(Library, EntryPoint = "lowline_last_result")]
     private static partial nuint LastResult(byte* buffer, nuint capacity);
@@ -148,7 +152,7 @@ internal static unsafe partial class Native
             "the repository (cargo build --release -p lowline-ffi) and put it next to the application.", inner);
 
     /// <summary>Throws for a refused call, with the native message: a refused input is the caller's
-    /// <see cref="ArgumentException"/>; a broken engine is <see cref="LowlineBrokenException"/>; anything else is a
+    /// <see cref="ArgumentException"/> — <see cref="LowlineRefusedException"/> when it is about one field; a broken engine is <see cref="LowlineBrokenException"/>; anything else is a
     /// defect of the binding or the library.</summary>
     internal static void Check(int status)
     {
@@ -160,10 +164,18 @@ internal static unsafe partial class Native
         var message = Copy(&LastError);
         throw status switch
         {
-            InvalidInput => new ArgumentException(message),
+            InvalidInput => Refused(message),
             Broken => new LowlineBrokenException(message),
             _ => new InvalidOperationException($"The engine refused a call from its binding ({status}): {message}"),
         };
+    }
+
+    private static ArgumentException Refused(string message)
+    {
+        var refused = Copy(&LastRefused);
+        return refused.Length == 0
+            ? new ArgumentException(message)
+            : new LowlineRefusedException(message, JsonSerializer.Deserialize(refused, LowlineJson.Default.Refusal)!);
     }
 
     /// <summary>The text result of the last call on this thread.</summary>

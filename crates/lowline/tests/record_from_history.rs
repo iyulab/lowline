@@ -110,6 +110,7 @@ fn what_the_form_does_not_hold_is_refused() {
         engine
             .record("r1", &stray, &BTreeMap::new(), &BTreeMap::new(), None, 1)
             .unwrap_err()
+            .to_string()
             .contains("'note'")
     );
 
@@ -122,6 +123,7 @@ fn what_the_form_does_not_hold_is_refused() {
         engine
             .record("r1", &several, &BTreeMap::new(), &BTreeMap::new(), None, 1)
             .unwrap_err()
+            .to_string()
             .contains("takes one")
     );
 
@@ -130,6 +132,7 @@ fn what_the_form_does_not_hold_is_refused() {
         engine
             .record("r1", &saved(), &observed, &BTreeMap::new(), None, 1)
             .unwrap_err()
+            .to_string()
             .contains("does not decide")
     );
 
@@ -138,6 +141,7 @@ fn what_the_form_does_not_hold_is_refused() {
         engine
             .record("r1", &saved(), &check, &BTreeMap::new(), None, 1)
             .unwrap_err()
+            .to_string()
             .contains("give it in the checks")
     );
 
@@ -146,10 +150,60 @@ fn what_the_form_does_not_hold_is_refused() {
         engine
             .record("r1", &saved(), settled, &checks, None, 1)
             .unwrap_err()
+            .to_string()
     };
     assert!(refused(&[("customer", 0.05)], &BTreeMap::new()).contains("does not decide"));
     assert!(refused(&[("owner", 0.0)], &BTreeMap::new()).contains("not a probability"));
     assert!(refused(&[("owner", 1.5)], &BTreeMap::new()).contains("not a probability"));
     let accepted = BTreeMap::from([("owner".to_owned(), SettlementKind::Accept)]);
     assert!(refused(&[("owner", 0.05)], &accepted).contains("both settles and checks"));
+}
+
+#[test]
+fn a_refusal_names_the_field_and_why() {
+    use lowline::gil::RefusedReason::*;
+    let engine = engine();
+    let none = BTreeMap::new();
+    let no_checks = BTreeMap::new();
+    let refused = |values, settled: &BTreeMap<String, SettlementKind>, checks| {
+        engine
+            .record("r1", values, settled, checks, None, 1)
+            .unwrap_err()
+    };
+    let as_check = BTreeMap::from([("owner".to_owned(), SettlementKind::Check)]);
+    let accepted = BTreeMap::from([("owner".to_owned(), SettlementKind::Accept)]);
+    let drawn = |p: f64| BTreeMap::from([("owner".to_owned(), p)]);
+    let mut stray = saved();
+    stray.insert("note".to_owned(), FieldValue::from("x"));
+    for (refusal, field, reason, value) in [
+        (refused(&stray, &none, &no_checks), "note", NotOnForm, None),
+        (
+            refused(&saved(), &as_check, &no_checks),
+            "owner",
+            CheckWithoutProbability,
+            None,
+        ),
+        (
+            refused(&saved(), &none, &drawn(1.5)),
+            "owner",
+            CheckProbability,
+            Some("1.5"),
+        ),
+        (
+            refused(&saved(), &accepted, &drawn(0.5)),
+            "owner",
+            SettledAndChecked,
+            None,
+        ),
+    ] {
+        assert_eq!(refusal.record.as_deref(), Some("r1"));
+        assert_eq!(
+            (
+                refusal.field.as_str(),
+                refusal.reason,
+                refusal.value.as_deref()
+            ),
+            (field, reason, value)
+        );
+    }
 }

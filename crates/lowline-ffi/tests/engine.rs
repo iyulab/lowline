@@ -694,10 +694,10 @@ fn a_value_in_the_wrong_shape_is_refused_as_input_by_every_call_that_takes_value
     let mut engine = ptr::null_mut();
     ok(unsafe { lowline_engine_new(s(PLACED), &mut engine) });
     let mut len = 0;
-    let mut calls = |values: &str| -> Vec<(&'static str, i32, String)> {
+    let mut calls = |values: &str| -> Vec<(&'static str, i32, String, String)> {
         unsafe {
             let propose = lowline_engine_propose(engine, s("n"), s(values), NONE, &mut len);
-            let proposed = last_error();
+            let proposed = (last_error(), copied(lowline_last_refused));
             let field = lowline_engine_propose_field(
                 engine,
                 s("n"),
@@ -707,7 +707,7 @@ fn a_value_in_the_wrong_shape_is_refused_as_input_by_every_call_that_takes_value
                 NONE,
                 &mut len,
             );
-            let fielded = last_error();
+            let fielded = (last_error(), copied(lowline_last_refused));
             let offer = lowline_engine_offer(
                 engine,
                 s("n"),
@@ -717,10 +717,10 @@ fn a_value_in_the_wrong_shape_is_refused_as_input_by_every_call_that_takes_value
                 s("[]"),
                 &mut len,
             );
-            let offered = last_error();
+            let offered = (last_error(), copied(lowline_last_refused));
             let record =
                 lowline_engine_record(engine, s("n"), s(values), NONE, NONE, NONE, 0, &mut len);
-            let recorded = last_error();
+            let recorded = (last_error(), copied(lowline_last_refused));
             let settle = lowline_engine_settle(
                 engine,
                 s("n"),
@@ -731,35 +731,61 @@ fn a_value_in_the_wrong_shape_is_refused_as_input_by_every_call_that_takes_value
                 0,
                 &mut len,
             );
-            let settled = last_error();
+            let settled = (last_error(), copied(lowline_last_refused));
             vec![
-                ("propose", propose, proposed),
-                ("propose_field", field, fielded),
-                ("offer", offer, offered),
-                ("record", record, recorded),
-                ("settle", settle, settled),
+                ("propose", propose, proposed.0, proposed.1),
+                ("propose_field", field, fielded.0, fielded.1),
+                ("offer", offer, offered.0, offered.1),
+                ("record", record, recorded.0, recorded.1),
+                ("settle", settle, settled.0, settled.1),
             ]
         }
     };
-    for (values, field) in [
-        (r#"{ "owner": ["kim", "lee"] }"#, "owner"),
-        (r#"{ "customer": ["Acme", "Beta"] }"#, "customer"),
-        (r#"{ "topics": "a" }"#, "topics"),
+    for (values, field, reason) in [
+        (r#"{ "owner": ["kim", "lee"] }"#, "owner", "takesOne"),
+        (
+            r#"{ "customer": ["Acme", "Beta"] }"#,
+            "customer",
+            "takesOne",
+        ),
+        (r#"{ "topics": "a" }"#, "topics", "takesSeveral"),
     ] {
-        for (call, status, error) in calls(values) {
+        for (call, status, error, refused) in calls(values) {
             assert_eq!(status, LOWLINE_INVALID_INPUT, "{call} {values}: {error}");
             assert!(error.contains(field), "{call} {values}: {error}");
+            assert_eq!(
+                serde_json::from_str::<Value>(&refused).unwrap(),
+                json!({ "record": "n", "field": field, "reason": reason }),
+                "{call} {values}"
+            );
         }
     }
-    for line in [
-        r#"{ "id": "r", "settled_at": 0, "values": { "topics": "a" } }"#,
-        r#"{ "id": "r", "settled_at": 0, "sets": { "owner": ["kim"] } }"#,
+    for (line, field, reason) in [
+        (
+            r#"{ "id": "r", "settled_at": 0, "values": { "topics": "a" } }"#,
+            "topics",
+            "takesSeveral",
+        ),
+        (
+            r#"{ "id": "r", "settled_at": 0, "sets": { "owner": ["kim"] } }"#,
+            "owner",
+            "takesOne",
+        ),
+        (
+            r#"{ "id": "r", "settled_at": 0, "values": { "gone": "a" } }"#,
+            "gone",
+            "notOnForm",
+        ),
     ] {
         assert_eq!(
             unsafe { lowline_engine_learn(engine, s(line)) },
             LOWLINE_INVALID_INPUT,
             "learn {line}: {}",
             last_error()
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&copied(lowline_last_refused)).unwrap(),
+            json!({ "record": "r", "field": field, "reason": reason })
         );
     }
     // Nothing was learned, and the engine still takes what the form holds — an empty field in either shape included.
@@ -768,9 +794,17 @@ fn a_value_in_the_wrong_shape_is_refused_as_input_by_every_call_that_takes_value
         r#"{ "customer": "Acme", "labels": ["x"], "topics": ["a"] }"#,
         r#"{ "customer": "Acme", "owner": "", "topics": "" }"#,
     ] {
-        for (call, status, error) in calls(values) {
+        for (call, status, error, refused) in calls(values) {
             assert_eq!(status, LOWLINE_OK, "{call} {values}: {error}");
+            assert_eq!(refused, "", "{call} {values}");
         }
+    }
+    // A refusal that is not about one field names none, also right after one that did.
+    for (values, named) in [(r#"{ "topics": "a" }"#, true), ("not JSON", false)] {
+        let status =
+            unsafe { lowline_engine_propose(engine, s("n"), s(values), NONE, ptr::null_mut()) };
+        assert_eq!(status, LOWLINE_INVALID_INPUT, "{values}");
+        assert_eq!(!copied(lowline_last_refused).is_empty(), named, "{values}");
     }
     unsafe { lowline_engine_free(engine) };
 }

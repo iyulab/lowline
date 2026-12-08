@@ -651,7 +651,7 @@ fn a_save_the_form_cannot_hold_is_refused_and_nothing_is_learned() {
         let error = triage
             .settle("r", &values, &Draft::new(), SettledBy::Person, 0)
             .unwrap_err();
-        assert!(error.contains(says), "{error}");
+        assert!(error.to_string().contains(says), "{error}");
     }
     // A record settled elsewhere, earlier, may hold a choice the form has dropped since: it is history, taken as it is.
     assert!(
