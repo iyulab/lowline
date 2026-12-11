@@ -61,7 +61,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         using var _ = Write();
         fixed (byte* p = lines.Bytes)
         {
-            Native.Check(Native.EngineLearn(_handle, lines.At(p)));
+            Changed(Native.EngineLearn(_handle, lines.At(p)));
         }
     }
 
@@ -75,7 +75,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         using var _ = Write();
         fixed (byte* p = text.Bytes)
         {
-            Native.Check(Native.EngineForget(_handle, text.At(p)));
+            Changed(Native.EngineForget(_handle, text.At(p)));
         }
     }
 
@@ -87,7 +87,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         using var _ = Write();
         fixed (byte* p = text.Bytes)
         {
-            Native.Check(Native.EngineRestore(_handle, text.At(p)));
+            Changed(Native.EngineRestore(_handle, text.At(p)));
         }
     }
 
@@ -110,7 +110,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         {
             fixed (byte* p = text.Bytes)
             {
-                Native.Check(Native.EngineRestorePrior(_handle, text.At(p), &length));
+                Changed(Native.EngineRestorePrior(_handle, text.At(p), &length));
             }
 
             json = Native.Result(length);
@@ -199,7 +199,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         using var _ = Write();
         fixed (byte* p = lines.Bytes)
         {
-            Native.Check(Native.EngineTune(_handle, lines.At(p), &length));
+            Changed(Native.EngineTune(_handle, lines.At(p), &length));
         }
 
         return Native.Result(length);
@@ -513,7 +513,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         {
             fixed (byte* i = idText.Bytes, s = savedText.Bytes, d = draftText.Bytes, a = attestText.Bytes)
             {
-                Native.Check(Native.EngineSettle(
+                Changed(Native.EngineSettle(
                     _handle, idText.At(i), savedText.At(s), draftText.At(d), attestText.At(a), party, ticks, &length));
             }
 
@@ -584,6 +584,23 @@ public sealed unsafe class LowlineEngine : IDisposable
         }
 
         return text.ToString();
+    }
+
+    private volatile bool _broken;
+
+    /// <summary>Whether a call that changes the engine failed partway: every call from then on is refused
+    /// (<see cref="LowlineBrokenException"/>).</summary>
+    internal bool IsBroken => _broken;
+
+    /// <summary>As <see cref="Native.Check"/>, for a call that changes the engine.</summary>
+    internal void Changed(int status)
+    {
+        if (status is Native.Panic or Native.Broken)
+        {
+            _broken = true;
+        }
+
+        Native.Check(status);
     }
 
     private Held Read()

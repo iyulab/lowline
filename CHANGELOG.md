@@ -20,6 +20,9 @@ All notable changes to this project are written here. The format follows
 - A class held back for a check (a field with `coarse`) counts as right when the value settled lies in it. Every such check
   counted as wrong, so the usage counts and the weekly aggregate said too low a precision for the field. Suggestions and
   thresholds were not affected. Counts made before from such a field are to be made again from the records.
+- .NET: `LowlineForms` builds an engine left broken by a call that failed partway again from the store on its next use.
+  It kept the broken one, so the form's suggestions and saves failed until the host restarted. The call that broke it
+  still throws. A save waiting meanwhile goes to the new engine, as one waiting while its form is defined again now does.
 
 ## [0.14.0] - 2026-12-08
 
