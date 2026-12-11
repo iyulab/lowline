@@ -15,7 +15,7 @@ public sealed class LowlineForms : IDisposable
     private readonly TimeProvider _time;
     private readonly ILowlineModel? _model;
     private readonly LowlineSharing? _sharing;
-    private readonly ConcurrentDictionary<string, string> _definitions = new();
+    private readonly ConcurrentDictionary<string, Definition> _definitions = new();
     private readonly ConcurrentDictionary<LowlineScope, Lazy<Task<Running>>> _running = new();
 
     /// <summary>Forms over <paramref name="store"/>; <paramref name="time"/> stamps each save (the system clock when
@@ -99,21 +99,33 @@ public sealed class LowlineForms : IDisposable
     }
 
     /// <summary>Defines form <paramref name="form"/> by its definition (see <see cref="LowlineEngine.Create"/>; its
-    /// <c>name</c> is set to the form's). Redefining a form starts its engines again on their next use.</summary>
+    /// <c>name</c> is set to the form's), with <paramref name="priors"/> — thresholds measured on records kept
+    /// elsewhere, such as a sample shipped with the form, as <see cref="LowlineEngine.Prior"/> gives them — for its
+    /// engines to answer a field with while their own thresholds for it do not stand (see
+    /// <see cref="LowlineEngine.RestorePrior"/>): a form whose records are still too few suggests from them all the
+    /// same. Redefining a form starts its engines again on their next use, with the priors given then.</summary>
     /// <exception cref="ArgumentException">The definition is not a JSON object, or the engine refuses it — a form that
-    /// does not resolve is refused here, not on each request.</exception>
-    public void Define(string form, string definitionJson)
+    /// does not resolve is refused here, not on each request — or a prior is not JSON of a prior's shape.</exception>
+    /// <exception cref="LowlinePriorRefusedException">The form cannot take a prior; the form is left as it was.</exception>
+    public void Define(string form, string definitionJson, IEnumerable<string>? priors = null) =>
+        DefineChecked(form, Checked(form, definitionJson, priors));
+
+    /// <summary>Defines form <paramref name="form"/> by a definition already checked.</summary>
+    internal void DefineChecked(string form, Definition definition)
     {
-        _definitions[form] = Checked(form, definitionJson);
+        _definitions[form] = definition;
         foreach (var scope in _running.Keys.Where(s => s.Form == form).ToList())
         {
             Stop(scope);
         }
     }
 
-    /// <summary>The definition of form <paramref name="form"/>, named for it, once the engine takes it.</summary>
-    /// <exception cref="ArgumentException">The definition is not a JSON object, or the engine refuses it.</exception>
-    internal static string Checked(string form, string definitionJson)
+    /// <summary>The definition of form <paramref name="form"/>, named for it, and its priors, once the engine takes
+    /// them.</summary>
+    /// <exception cref="ArgumentException">The definition is not a JSON object, or the engine refuses it, or a prior is
+    /// not JSON of a prior's shape.</exception>
+    /// <exception cref="LowlinePriorRefusedException">The engine refuses a prior.</exception>
+    internal static Definition Checked(string form, string definitionJson, IEnumerable<string>? priors = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(form);
         JsonNode? parsed;
@@ -136,17 +148,42 @@ public sealed class LowlineForms : IDisposable
 
         definition["name"] = form;
         var named = definition.ToJsonString();
+        LowlineEngine engine;
         try
         {
-            LowlineEngine.Create(named).Dispose();
+            engine = LowlineEngine.Create(named);
         }
         catch (ArgumentException refused)
         {
             throw new ArgumentException($"Form '{form}' is refused: {refused.Message}", nameof(definitionJson), refused);
         }
 
-        return named;
+        using (engine)
+        {
+            var taken = priors?.ToList() ?? [];
+            foreach (var prior in taken)
+            {
+                if (engine.RestorePrior(prior) is { } refusal)
+                {
+                    throw new LowlinePriorRefusedException(
+                        $"Form '{form}' is refused: its prior for field '{refusal.Field}' {Why(refusal)}.", refusal);
+                }
+            }
+
+            return new Definition(named, taken);
+        }
     }
+
+    private static string Why(PriorRefusal refusal) => refusal.Kind switch
+    {
+        PriorRefusalKind.Scale =>
+            $"was measured on score scale {refusal.Measured}, and this engine scores on {refusal.Current}",
+        PriorRefusalKind.NotDecided => "is for a field the form does not decide",
+        _ => $"does not fit the form ({refusal.Why})",
+    };
+
+    /// <summary>A form's definition, named for it, and the priors its engines take.</summary>
+    internal sealed record Definition(string Json, IReadOnlyList<string> Priors);
 
     /// <summary>What to show for each decided field of record <paramref name="id"/> that is still open, given its
     /// values so far — see <see cref="LowlineEngine.Propose"/>.</summary>
@@ -447,11 +484,17 @@ public sealed class LowlineForms : IDisposable
     internal async Task<LowlineEngine> EngineAsync(LowlineScope scope) =>
         (await StartAsync(scope, CancellationToken.None).ConfigureAwait(false)).Engine;
 
-    private async Task<Running> Begin(LowlineScope scope, string definition)
+    private async Task<Running> Begin(LowlineScope scope, Definition definition)
     {
-        var engine = LowlineEngine.Create(definition);
+        var engine = LowlineEngine.Create(definition.Json);
         try
         {
+            foreach (var prior in definition.Priors)
+            {
+                // Taken when the form was defined, by an engine of the same build.
+                engine.RestorePrior(prior);
+            }
+
             var records = await _store.ReadRecordsAsync(scope).ConfigureAwait(false);
             engine.Learn(records.Select(r => r.Json));
             engine.Restore(await _store.ReadTuningAsync(scope).ConfigureAwait(false));

@@ -8,6 +8,11 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
+- .NET `LowlineForms` gives a form priors: `Define(form, definition, priors)` and `LowlineOptions.Form(name, definition,
+  priors)` take thresholds measured elsewhere (`LowlineEngine.Prior`), which every engine of the form puts back as it
+  starts, so a form whose records are still too few suggests from them all the same. A prior the form cannot take is
+  refused as the form is defined — `LowlinePriorRefusedException` (an `ArgumentException`) with the `PriorRefusal` —
+  and nothing is defined.
 - Input the engine refuses about one field says which field and why apart from the sentence, so a host can put it beside
   the field in its own words: .NET `LowlineRefusedException` (an `ArgumentException`) with `Refusal` — `Field`, `Reason`
   (`RefusalReason`: the form has no such field, it takes one value, it takes several, the value is none of its choices, …),

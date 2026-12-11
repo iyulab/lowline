@@ -668,6 +668,14 @@ public sealed class LowlineRefusedException(string message, Refusal refusal) : A
     public Refusal Refusal { get; } = refusal;
 }
 
+/// <summary>A prior a form cannot take (<see cref="LowlineForms.Define"/>, <see cref="LowlineOptions.Form"/>): which
+/// field it was for, and why, in <see cref="Refusal"/> for a host to say in its own words. Nothing was defined.</summary>
+public sealed class LowlinePriorRefusedException(string message, PriorRefusal refusal) : ArgumentException(message)
+{
+    /// <summary>The field the prior was for, and why it was refused.</summary>
+    public PriorRefusal Refusal { get; } = refusal;
+}
+
 /// <summary>An engine an earlier call left broken: a call that changed it failed partway, so what it holds can no
 /// longer be trusted. Dispose it and build it again from the stored records.</summary>
 public sealed class LowlineBrokenException(string message) : InvalidOperationException(message);
