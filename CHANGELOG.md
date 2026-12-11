@@ -18,6 +18,8 @@ All notable changes to this project are written here. The format follows
 - The C ABI version is 9. The NuGet package carries the native library that goes with it.
 - Rust: the error of `gil::Engine::propose`, `propose_field`, `offer`, `settle`, `record` and `attest` is `gil::Refused`
   (a `String` before; `to_string()` gives it).
+- NuGet `Lowline.Extensions.AI` depends on `Microsoft.Extensions.AI.Abstractions` 11.1.0 (was 11.0.1), and
+  `Lowline.Sqlite` on `Microsoft.Data.Sqlite` 11.0.1 (was 11.0.0).
 
 ## [0.14.0] - 2026-12-08
 

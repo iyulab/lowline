@@ -177,14 +177,22 @@ public sealed class FormsTests
         forms.Define("intake", EngineTests.Intake);
         await forms.ProposeAsync(Seoul, "first", Customer("Acme"), cancellationToken: Ct);
 
-        // The first save starts a choice that reads the store and is slow to finish; thirty more saves land meanwhile.
+        // The first save after which the thresholds no longer stand starts a choice that reads the store and is slow
+        // to finish; the saves after it land meanwhile. Each waits until a running choice has read the store, so the
+        // choice reads the records up to the save that started it however late its worker runs.
         store.Slow = new TaskCompletionSource();
         for (var i = 0; i < 31; i++)
         {
             await forms.SettleAsync(
                 Seoul, $"n{i}", new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = "kim" }, null,
                 cancellationToken: Ct);
+            if (!forms.WhenTunedAsync(Seoul).IsCompleted)
+            {
+                await store.Read.Task.WaitAsync(Ct);
+            }
         }
+
+        store.Read.Task.IsCompleted.Should().BeTrue("a choice ran while the saves landed");
 
         store.Slow.SetResult();
         await forms.WhenTunedAsync(Seoul);
@@ -224,12 +232,16 @@ public sealed class FormsTests
     {
         public TaskCompletionSource? Slow { get; set; }
 
+        /// <summary>Completes once a read has taken the records while <see cref="Slow"/> holds it.</summary>
+        public TaskCompletionSource Read { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public async Task<IReadOnlyList<SettledRecord>> ReadRecordsAsync(
             LowlineScope scope, CancellationToken cancellationToken = default)
         {
             var records = await inner.ReadRecordsAsync(scope, cancellationToken);
             if (Slow is { } slow)
             {
+                Read.TrySetResult();
                 await slow.Task;
             }
 
