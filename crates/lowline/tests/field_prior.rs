@@ -122,7 +122,7 @@ fn a_promise_from_the_prior_is_kept_apart_on_the_record_and_counted_apart() {
         .unwrap();
     assert_eq!(stored.promises.get("owner"), shown.promise.as_ref());
     assert!(stored.promises_carried.contains("owner"));
-    let usage = gil::usage::usage(std::slice::from_ref(&stored));
+    let usage = gil::usage::usage(fresh.schema(), std::slice::from_ref(&stored));
     assert_eq!(usage["owner"].carried_promised, 1);
 
     // A suggestion shown afterwards with a promise of the field's own is not carried.

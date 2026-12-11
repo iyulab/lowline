@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use gil::schema::Record;
+use gil::schema::{Record, Schema};
 use gil::usage::AttributeUsage;
 
 use super::aggregate::{aggregate, monday};
@@ -49,8 +49,8 @@ pub struct SharedCut {
 }
 
 /// The counts of `records` — the settled lines as the host stores them — for the weeks over by `now` (100-nanosecond
-/// ticks since the Unix epoch, UTC), to hand on as `source`. Nothing is sent: the host hands it to whom it chose.
-pub fn share(records: &[Record], source: &str, now: i64) -> SharedCounts {
+/// ticks since the Unix epoch, UTC), to hand on as `source`, counted by `schema` as [`aggregate`] counts. Nothing is sent: the host hands it to whom it chose.
+pub fn share(schema: &Schema, records: &[Record], source: &str, now: i64) -> SharedCounts {
     let mut first: BTreeMap<&str, i64> = BTreeMap::new();
     for record in records {
         first
@@ -65,7 +65,7 @@ pub fn share(records: &[Record], source: &str, now: i64) -> SharedCounts {
         .cloned()
         .collect();
 
-    let counted = aggregate(&over);
+    let counted = aggregate(schema, &over);
     let mut versions = Numbers::default();
     let mut fields = Numbers::default();
     SharedCounts {
@@ -110,6 +110,11 @@ mod tests {
     /// Monday 2026-11-09, the start of 2026-W46.
     const W46: i64 = 20_766 * DAY;
 
+    fn schema() -> Schema {
+        let owner = gil::schema::Attribute::new("owner", gil::schema::AttributeRole::Decided);
+        Schema::new("intake", vec![owner]).unwrap()
+    }
+
     fn line(id: &str, at: i64, version: Option<&str>, field: &str, kind: SettlementKind) -> Record {
         let mut record = Record {
             id: id.into(),
@@ -134,9 +139,9 @@ mod tests {
             line("c", W46 + 7 * DAY, None, "owner", Enter),
             line("a", W46 + 8 * DAY, None, "owner", Check),
         ];
-        assert_eq!(share(&records, "s", W46 + 7 * DAY - 1).cuts, []);
+        assert_eq!(share(&schema(), &records, "s", W46 + 7 * DAY - 1).cuts, []);
 
-        let shared = share(&records, "s", W46 + 8 * DAY);
+        let shared = share(&schema(), &records, "s", W46 + 8 * DAY);
         assert_eq!(shared.decisions, 2, "the week still running is not counted");
         assert_eq!(shared.cuts.len(), 1);
         assert_eq!(shared.cuts[0].week, "2026-W46");
@@ -153,7 +158,7 @@ mod tests {
             line("d", W46 + 14 * DAY, Some("intake-3"), "owner", Enter),
             line("e", W46 + 21 * DAY, Some("intake-2"), "area", Enter),
         ];
-        let shared = share(&records, "s", W46 + 28 * DAY);
+        let shared = share(&schema(), &records, "s", W46 + 28 * DAY);
         let seen: Vec<_> = shared
             .cuts
             .iter()
@@ -170,14 +175,14 @@ mod tests {
         );
 
         // The oldest record forgotten: the numbers are given anew, so what is shared takes the place of the one before.
-        let after = share(&records[2..3], "s", W46 + 28 * DAY);
+        let after = share(&schema(), &records[2..3], "s", W46 + 28 * DAY);
         assert_eq!(after.cuts[0].form_version, Some(1));
         assert_eq!(after.cuts[0].usage.keys().collect::<Vec<_>>(), [&1]);
     }
 
     #[test]
     fn nothing_finished_is_still_said() {
-        let shared = share(&[], "s", W46);
+        let shared = share(&schema(), &[], "s", W46);
         assert_eq!((shared.decisions, shared.cuts.len()), (0, 0));
         assert_eq!((shared.format, shared.source.as_str()), (FORMAT, "s"));
     }

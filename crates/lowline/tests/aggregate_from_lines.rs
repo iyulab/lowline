@@ -2,7 +2,8 @@
 //! no dependency on the decider of its own.
 #![cfg(all(feature = "gil", feature = "serde"))]
 
-use lowline::gil::{Record, aggregate};
+use lowline::gil::{Record, aggregate, schema};
+use lowline::{Field, FieldKind, Form, Inference, Role};
 
 const LINES: &str = r#"
 {"id":"r-1","values":{"customer":"Acme","owner":"kim"},"sets":{},"settled_at":17941210500843130,"settlements":{"owner":"Enter"},"probabilities":{},"arrival":null,"form_version":"intake-2"}
@@ -18,7 +19,14 @@ fn stored_lines_read_back_as_records_and_aggregate() {
         .collect::<Result<Vec<_>, _>>()
         .expect("each stored line reads as a record");
 
-    let aggregate = aggregate(&records);
+    let mut owner = Field::new("owner", FieldKind::Text);
+    owner.role = Some(Role::Decided);
+    let form = Form {
+        fields: vec![Field::new("customer", FieldKind::Text), owner],
+    };
+    let fields = form.resolve(Inference::DeclaredOnly).unwrap();
+
+    let aggregate = aggregate(&schema("intake", &fields).unwrap(), &records);
 
     assert_eq!(aggregate.decisions, 2);
     assert_eq!(aggregate.cuts.len(), 1);

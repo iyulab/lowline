@@ -182,6 +182,20 @@ fn a_class_held_back_for_a_check_is_right_when_the_value_lies_in_it() {
 
     assert_eq!(engine.unkept(&inside), []);
     assert_eq!(engine.unkept(&outside)[0].right, 0);
+
+    // The counts say the same: usage, the weekly aggregate, and what is handed on of it.
+    let right = |usage: &gil::usage::AttributeUsage| (usage.checked, usage.checked_right);
+    assert_eq!(right(&engine.usage(&inside)["code"]), (100, 100));
+    assert_eq!(right(&engine.usage(&outside)["code"]), (100, 0));
+    assert_eq!(
+        right(&engine.aggregate(&inside).cuts[0].usage["code"]),
+        (100, 100)
+    );
+    let later = 30 * 86_400 * 10_000_000;
+    assert_eq!(
+        right(&engine.share(&inside, "s", later).cuts[0].usage[&1]),
+        (100, 100)
+    );
 }
 
 /// How long it takes on a large history — run with `--release --ignored --nocapture`.
