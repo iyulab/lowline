@@ -1536,12 +1536,16 @@ mod tests {
             SettledBy::Person,
         );
 
-        let counts = gil::usage::usage(&[
-            decision(&kim, taken.first()),
-            decision(&kim, changed.first()),
-            decision(&none, typed.first()),
-            decision(&kim, None),
-        ]);
+        let form = schema("intake", &[owner(None)]).unwrap();
+        let counts = gil::usage::usage(
+            &form,
+            &[
+                decision(&kim, taken.first()),
+                decision(&kim, changed.first()),
+                decision(&none, typed.first()),
+                decision(&kim, None),
+            ],
+        );
         let owner = &counts["owner"];
         assert_eq!(
             (
@@ -1574,7 +1578,8 @@ mod tests {
             gil::schema::Settlement::check("kim", 0.25)
         );
 
-        let counts = gil::usage::usage(&[decision(&kim, checked.first())]);
+        let form = schema("intake", &[owner(None)]).unwrap();
+        let counts = gil::usage::usage(&form, &[decision(&kim, checked.first())]);
         let owner = &counts["owner"];
         assert_eq!((owner.checked, owner.checked_right), (1, 1));
         assert_eq!(owner.judged_weight, 4.0);

@@ -388,20 +388,20 @@ impl Engine {
     /// ([`gil::usage::AttributeUsage`]). The records are the settled lines the host stores, each saying what was in
     /// view and what the person did — [`Engine::settle`] writes that. Nothing about the engine changes.
     pub fn usage(&self, records: &[Record]) -> BTreeMap<String, gil::usage::AttributeUsage> {
-        gil::usage::usage(records)
+        gil::usage::usage(&self.base, records)
     }
 
     /// The settled `records` cut by the week and form version each decision was first settled in, with each cut's
     /// usage counts ([`super::aggregate`]) — what a host can send on about how its answers went, with no value, text,
     /// settler or record id in it. The engine sends nothing anywhere; nothing about it changes.
     pub fn aggregate(&self, records: &[Record]) -> super::Aggregate {
-        super::aggregate(records)
+        super::aggregate(&self.base, records)
     }
 
     /// The counts of the settled `records` for the weeks over by `now`, to hand on as `source` ([`super::share`]): the
     /// aggregate with the fields and form versions as numbers. The engine sends nothing anywhere; nothing about it changes.
     pub fn share(&self, records: &[Record], source: &str, now: i64) -> super::SharedCounts {
-        super::share(records, source, now)
+        super::share(&self.base, records, source, now)
     }
 
     /// Experimental. The decided fields whose suggestions stopped keeping their promise on the settled `records` — all of

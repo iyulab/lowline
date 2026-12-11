@@ -87,6 +87,54 @@ public sealed class FormsTests
         (await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct)).Should().HaveCount(2);
     }
 
+    /// <summary>Leaves <paramref name="engine"/> as a call that panicked while changing it does.</summary>
+    private static void Break(LowlineEngine engine)
+    {
+        var call = () => engine.Changed(Native.Panic);
+        call.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task A_broken_engine_is_built_again_from_the_store_on_its_next_use()
+    {
+        using var forms = new LowlineForms(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        forms.Define("intake", EngineTests.Intake);
+        var before = await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        before.Single().Suggestion.Should().NotBeNull();
+        var broken = await forms.EngineAsync(Seoul);
+
+        Break(broken);
+
+        var after = await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        after.Single().Suggestion!.Value.Should().Be(before.Single().Suggestion!.Value);
+        (await forms.EngineAsync(Seoul)).Should().NotBeSameAs(broken);
+
+        Break(await forms.EngineAsync(Seoul));
+        (await forms.ForgetAsync(Seoul, "r1", Ct)).Should().BeTrue();
+        (await forms.EngineAsync(Seoul)).Settled.Should().Be(39);
+    }
+
+    [Fact]
+    public async Task Saves_under_way_and_waiting_when_an_engine_breaks_are_both_kept()
+    {
+        var store = new SlowChoice(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        var engine = await forms.EngineAsync(Seoul);
+        var values = new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = "kim" };
+        var adding = store.SlowAdd = new TaskCompletionSource();
+
+        var underWay = forms.SettleAsync(Seoul, "first", values, null, cancellationToken: Ct);
+        var waiting = forms.SettleAsync(Seoul, "second", values, null, cancellationToken: Ct);
+        Break(engine);
+        var asked = forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        asked.IsCompleted.Should().BeFalse("the store is read again once the save under way is in it");
+        adding.SetResult();
+
+        await Task.WhenAll(underWay, waiting, asked).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        (await forms.EngineAsync(Seoul)).Settled.Should().Be(42);
+    }
+
     [Fact]
     public async Task A_field_people_keep_changing_is_named_until_its_old_records_are_forgotten()
     {
@@ -232,6 +280,8 @@ public sealed class FormsTests
     {
         public TaskCompletionSource? Slow { get; set; }
 
+        public TaskCompletionSource? SlowAdd { get; set; }
+
         /// <summary>Completes once a read has taken the records while <see cref="Slow"/> holds it.</summary>
         public TaskCompletionSource Read { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -248,8 +298,16 @@ public sealed class FormsTests
             return records;
         }
 
-        public Task AddRecordAsync(LowlineScope scope, SettledRecord record, CancellationToken cancellationToken = default) =>
-            inner.AddRecordAsync(scope, record, cancellationToken);
+        public async Task AddRecordAsync(
+            LowlineScope scope, SettledRecord record, CancellationToken cancellationToken = default)
+        {
+            if (SlowAdd is { } slow)
+            {
+                await slow.Task;
+            }
+
+            await inner.AddRecordAsync(scope, record, cancellationToken);
+        }
 
         public Task<string?> ReadTuningAsync(LowlineScope scope, CancellationToken cancellationToken = default) =>
             inner.ReadTuningAsync(scope, cancellationToken);

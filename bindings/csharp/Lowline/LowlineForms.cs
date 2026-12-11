@@ -190,14 +190,13 @@ public sealed class LowlineForms : IDisposable
         Attestation? attestation = null,
         CancellationToken cancellationToken = default)
     {
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
+        var running = await StartSavingAsync(scope, cancellationToken).ConfigureAwait(false);
         SettledRecord record;
-        await running.Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             record = running.Engine.Settle(id, saved, draft, by, _time.GetUtcNow(), attestation);
             await _store.AddRecordAsync(scope, record, cancellationToken).ConfigureAwait(false);
-            if (running.Engine.Stale is not null)
+            if (!running.Engine.IsBroken && running.Engine.Stale is not null)
             {
                 running.Retune(() => RetuneAsync(scope, running.Engine));
             }
@@ -331,19 +330,31 @@ public sealed class LowlineForms : IDisposable
     private async Task ForgettingAsync(
         LowlineScope scope, Func<Task<IReadOnlyList<string>>> forget, CancellationToken cancellationToken)
     {
-        if (!_running.TryGetValue(scope, out var lazy) || !lazy.IsValueCreated || !lazy.Value.IsCompletedSuccessfully)
+        Running running;
+        while (true)
         {
-            var gone = await forget().ConfigureAwait(false);
-            if (gone.Count > 0 && lazy is not null)
+            if (!_running.TryGetValue(scope, out var lazy) || !lazy.IsValueCreated || !lazy.Value.IsCompletedSuccessfully)
             {
-                Stop(scope);
+                var removed = await forget().ConfigureAwait(false);
+                if (removed.Count > 0 && lazy is not null)
+                {
+                    Stop(scope);
+                }
+
+                return;
             }
 
-            return;
+            running = lazy.Value.Result;
+            await running.Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (!running.Engine.IsBroken && !running.IsStopped)
+            {
+                break;
+            }
+
+            running.Saving.Release();
+            await DiscardAsync(scope, lazy, cancellationToken).ConfigureAwait(false);
         }
 
-        var running = lazy.Value.Result;
-        await running.Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var gone = await forget().ConfigureAwait(false);
@@ -365,23 +376,76 @@ public sealed class LowlineForms : IDisposable
         }
     }
 
-    private Task<Running> StartAsync(LowlineScope scope, CancellationToken cancellationToken)
+    /// <summary>The scope's engine, started from the store when it is not running — or when it is broken: the records are
+    /// the store's, so building it again loses nothing.</summary>
+    private async Task<Running> StartAsync(LowlineScope scope, CancellationToken cancellationToken)
     {
-        if (!_definitions.TryGetValue(scope.Form, out var definition))
+        while (true)
         {
-            throw new ArgumentException($"No form is defined as '{scope.Form}'.", nameof(scope));
-        }
+            if (!_definitions.TryGetValue(scope.Form, out var definition))
+            {
+                throw new ArgumentException($"No form is defined as '{scope.Form}'.", nameof(scope));
+            }
 
-        var lazy = _running.GetOrAdd(scope, s => new Lazy<Task<Running>>(() => Begin(s, definition)));
-        var started = lazy.Value;
-        if (started.IsFaulted || started.IsCanceled)
-        {
-            // A start that failed (the store unreachable, say) is tried again on the next use.
-            _running.TryRemove(new KeyValuePair<LowlineScope, Lazy<Task<Running>>>(scope, lazy));
-        }
+            var lazy = _running.GetOrAdd(scope, s => new Lazy<Task<Running>>(() => Begin(s, definition)));
+            var started = lazy.Value;
+            if (started.IsFaulted || started.IsCanceled)
+            {
+                // A start that failed (the store unreachable, say) is tried again on the next use.
+                _running.TryRemove(KeyValuePair.Create(scope, lazy));
+            }
 
-        return started.WaitAsync(cancellationToken);
+            var running = await started.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (!running.Engine.IsBroken)
+            {
+                return running;
+            }
+
+            await DiscardAsync(scope, lazy, cancellationToken).ConfigureAwait(false);
+        }
     }
+
+    /// <summary>As <see cref="StartAsync"/>, holding the engine's <see cref="Running.Saving"/>, which the caller releases. A
+    /// save that waited for one that broke the engine, or while the form was defined again, goes to the engine started
+    /// after.</summary>
+    private async Task<Running> StartSavingAsync(LowlineScope scope, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
+            await running.Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (!running.Engine.IsBroken && !running.IsStopped)
+            {
+                return running;
+            }
+
+            running.Saving.Release();
+        }
+    }
+
+    /// <summary>Takes out a broken engine once no save is under way on it: a record being stored is in the store when the
+    /// next engine reads it.</summary>
+    private async Task DiscardAsync(
+        LowlineScope scope, Lazy<Task<Running>> broken, CancellationToken cancellationToken)
+    {
+        var running = broken.Value.Result;
+        await running.Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_running.TryRemove(KeyValuePair.Create(scope, broken)))
+            {
+                running.Dispose();
+            }
+        }
+        finally
+        {
+            running.Saving.Release();
+        }
+    }
+
+    /// <summary>The scope's running engine, for a test to break.</summary>
+    internal async Task<LowlineEngine> EngineAsync(LowlineScope scope) =>
+        (await StartAsync(scope, CancellationToken.None).ConfigureAwait(false)).Engine;
 
     private async Task<Running> Begin(LowlineScope scope, string definition)
     {
@@ -439,7 +503,12 @@ public sealed class LowlineForms : IDisposable
 
         public LowlineEngine Engine { get; } = engine;
 
+        /// <summary>Held by one save at a time. Not disposed with the engine: a save may still be waiting for it, and it
+        /// holds nothing to free.</summary>
         public SemaphoreSlim Saving { get; } = new(1, 1);
+
+        /// <summary>Whether the engine was taken out of use.</summary>
+        public bool IsStopped => _stopping.IsCancellationRequested;
 
         private bool _tuning;
         private bool _again;
@@ -569,11 +638,7 @@ public sealed class LowlineForms : IDisposable
             }
 
             Task.WhenAll(Tuned, shared).ContinueWith(
-                _ =>
-                {
-                    Engine.Dispose();
-                    Saving.Dispose();
-                },
+                _ => Engine.Dispose(),
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
