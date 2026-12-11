@@ -12,6 +12,8 @@ All notable changes to this project are written here. The format follows
 - Rust: `gil::aggregate` and `gil::share` take the form's schema first (`gil::schema(name, &fields)`, or
   `Engine::schema`), which says the fields with classes. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
   called as before.
+- NuGet `Lowline.Extensions.AI` depends on `Microsoft.Extensions.AI.Abstractions` 11.1.0 (was 11.0.1), and
+  `Lowline.Sqlite` on `Microsoft.Data.Sqlite` 11.0.1 (was 11.0.0).
 
 ### Fixed
 
