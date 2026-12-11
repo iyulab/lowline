@@ -8,6 +8,10 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
+- Input the engine refuses about one field says which field and why apart from the sentence, so a host can put it beside
+  the field in its own words: .NET `LowlineRefusedException` (an `ArgumentException`) with `Refusal` — `Field`, `Reason`
+  (`RefusalReason`: the form has no such field, it takes one value, it takes several, the value is none of its choices, …),
+  the record, and the value where that says more; C ABI `lowline_last_refused`; Rust `gil::Refused`.
 - What a host hands on about how its suggestions went (`ShareCounts`) also says which fields' suggestions can be a class of
   values (`coarse`) and — experimental — the weeks by whose end a field's suggestions had stopped keeping their promise, with
   how many of its last hundred were right (`unkept`), against the precision the suggestions are held to
@@ -22,12 +26,20 @@ All notable changes to this project are written here. The format follows
   `Engine::schema`), which says the fields with classes,
   and `gil::share` the target precision last. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
   called as before.
+- The C ABI version is 9. The NuGet package carries the native library that goes with it.
+- Rust: the error of `gil::Engine::propose`, `propose_field`, `offer`, `settle`, `record` and `attest` is `gil::Refused`
+  (a `String` before; `to_string()` gives it).
+- NuGet `Lowline.Extensions.AI` depends on `Microsoft.Extensions.AI.Abstractions` 11.1.0 (was 11.0.1), and
+  `Lowline.Sqlite` on `Microsoft.Data.Sqlite` 11.0.1 (was 11.0.0).
 
 ### Fixed
 
 - A class held back for a check (a field with `coarse`) counts as right when the value settled lies in it. Every such check
   counted as wrong, so the usage counts and the weekly aggregate said too low a precision for the field. Suggestions and
   thresholds were not affected. Counts made before from such a field are to be made again from the records.
+- .NET: `LowlineForms` builds an engine left broken by a call that failed partway again from the store on its next use.
+  It kept the broken one, so the form's suggestions and saves failed until the host restarted. The call that broke it
+  still throws. A save waiting meanwhile goes to the new engine, as one waiting while its form is defined again now does.
 
 ## [0.14.0] - 2026-12-08
 

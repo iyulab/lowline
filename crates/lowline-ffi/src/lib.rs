@@ -14,7 +14,8 @@
 //! Every function returns a status — [`LOWLINE_OK`], or a code whose message [`lowline_last_error`] copies out — and no
 //! panic crosses the boundary. A function with a text result keeps it on the calling thread for
 //! [`lowline_last_result`] and writes its length to `result_len`. Input the engine refuses comes back as
-//! [`LOWLINE_INVALID_INPUT`] before anything changes. A [`LOWLINE_PANIC`] from a call that changes the handle is a
+//! [`LOWLINE_INVALID_INPUT`] before anything changes; when it is about one field, [`lowline_last_refused`] names the
+//! field and why. A [`LOWLINE_PANIC`] from a call that changes the handle is a
 //! defect that may have stopped the change halfway: the engine is broken, and every later call with it returns
 //! [`LOWLINE_BROKEN`] until it is freed. [`lowline_abi_version`] says which version of this interface the library
 //! speaks.
@@ -22,20 +23,21 @@
 //! The statuses and the rules for text, buffers and handles are those of the Gil decider's C ABI; both libraries take
 //! them from the `iyulab-ffi-support` crate.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gil::decider::ExternalCandidate;
 use gil::schema::Record;
 use gil::tuning::Tuning;
-use lowline::gil::{Engine, Prior, Tune, Tuned};
+use lowline::gil::{Engine, Prior, Refused, RefusedReason, Tune, Tuned};
 use lowline::{
     Attestation, Draft, FieldValue, Form, FormdownSchema, Inference, SettledBy, SettlementKind,
 };
 use serde::Deserialize;
 
 pub use ffi_support::Utf8 as LowlineStr;
-use ffi_support::{Failure, argument, call, input, release, text};
+use ffi_support::{Failure, argument, input, release, text};
 
 /// Keeps `text` as this call's result and writes its length in bytes to `result_len` — the shape every function of this
 /// interface reports a text result in.
@@ -47,6 +49,24 @@ unsafe fn set_result(text: String, result_len: *mut usize) -> Result<(), Failure
     unsafe { ffi_support::write(result_len, text.len(), "result_len") }?;
     ffi_support::set_result(text);
     Ok(())
+}
+
+thread_local! {
+    /// What the last call on this thread refused about one field, as JSON; empty when it refused nothing of the kind.
+    static LAST_REFUSED: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Runs one call as [`ffi_support::call`] does, and clears what [`lowline_last_refused`] gives with the last error.
+fn call(body: impl FnOnce() -> Result<(), Failure>) -> i32 {
+    LAST_REFUSED.with(|r| r.borrow_mut().clear());
+    ffi_support::call(body)
+}
+
+/// Input refused about one field: the message as any refused input's, and the field and reason kept for
+/// [`lowline_last_refused`].
+fn refused(refused: Refused) -> Failure {
+    LAST_REFUSED.with(|r| *r.borrow_mut() = written(&refused));
+    input(refused.to_string())
 }
 
 /// Hands `value` out as a new handle through `out`.
@@ -73,7 +93,7 @@ pub const LOWLINE_BROKEN: i32 = ffi_support::BROKEN;
 
 /// The version of this interface — its functions and statuses, and the JSON they read and write. It changes whenever
 /// a binding built for one version would misread the library of another.
-pub const LOWLINE_ABI_VERSION: u32 = 8;
+pub const LOWLINE_ABI_VERSION: u32 = 9;
 
 /// [`lowline_engine_settle`]: a person saved the record.
 pub const LOWLINE_SETTLED_BY_PERSON: u8 = 0;
@@ -172,26 +192,33 @@ fn records(engine: &Engine, lines: &str) -> Result<Vec<Record>, Failure> {
                 .map_err(|e| input(format!("record line {} does not read: {e}", at + 1)))
         })
         .collect::<Result<_, _>>()?;
-    let attributes = &engine.schema().attributes();
+    let attributes = engine.schema().attributes();
     for record in &read {
-        for name in record.values.keys().chain(record.sets.keys()) {
-            let Some(attribute) = attributes.iter().find(|a| &a.name == name) else {
-                return Err(input(format!(
-                    "record '{}' has a value for '{name}', which the form does not have",
-                    record.id
-                )));
-            };
-            if record.sets.contains_key(name) && !attribute.multiple {
-                return Err(input(format!(
-                    "record '{}' has several values for '{name}', which takes one",
-                    record.id
-                )));
+        let misplaced = |field: &String, reason| {
+            refused(Refused {
+                record: Some(record.id.clone()),
+                field: field.clone(),
+                reason,
+                value: None,
+            })
+        };
+        let takes_several = |name: &String| {
+            attributes
+                .iter()
+                .find(|a| &a.name == name)
+                .map(|a| a.multiple)
+                .ok_or_else(|| misplaced(name, RefusedReason::NotOnForm))
+        };
+        for name in record.values.keys() {
+            if takes_several(name)? {
+                return Err(misplaced(name, RefusedReason::TakesSeveral));
             }
         }
-        engine
-            .schema()
-            .check_placement(&record.values, &record.sets)
-            .map_err(|misplaced| input(format!("record '{}': {misplaced}", record.id)))?;
+        for name in record.sets.keys() {
+            if !takes_several(name)? {
+                return Err(misplaced(name, RefusedReason::TakesOne));
+            }
+        }
     }
     Ok(read)
 }
@@ -230,6 +257,27 @@ pub extern "C" fn lowline_abi_version() -> u32 {
 pub unsafe extern "C" fn lowline_last_error(buffer: *mut u8, capacity: usize) -> usize {
     // SAFETY: forwarded from the caller.
     unsafe { ffi_support::copy_last_error(buffer, capacity) }
+}
+
+/// Copies what the last call on this thread refused about one field into `buffer`, as [`lowline_last_error`] copies the
+/// message, and returns its full length: JSON, `{ "record", "field", "reason", "value" }` — the record it was given for
+/// (absent for an attestation), the field, why (`notOnForm`, `takesOne`, `takesSeveral`, `notAChoice`, `notDecided`,
+/// `checkWithoutProbability`, `checkProbability`, `settledAndChecked`) and what was given where that says more (absent
+/// otherwise). Empty when the last call succeeded, or was refused for something that is not about one field — a text
+/// that does not read, a form that does not resolve. Only a [`LOWLINE_INVALID_INPUT`] has one.
+///
+/// # Safety
+/// `buffer` is null with `capacity` 0, or points to `capacity` writable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lowline_last_refused(buffer: *mut u8, capacity: usize) -> usize {
+    LAST_REFUSED.with(|refused| {
+        let refused = refused.borrow();
+        if !buffer.is_null() && capacity >= refused.len() {
+            // SAFETY: the caller guarantees `capacity` writable bytes, and the text fits.
+            unsafe { std::ptr::copy_nonoverlapping(refused.as_ptr(), buffer, refused.len()) };
+        }
+        refused.len()
+    })
 }
 
 /// Copies the text result of the last call on this thread (the length that call wrote to its `result_len`) into
@@ -609,7 +657,7 @@ pub unsafe extern "C" fn lowline_engine_propose(
         let values: BTreeMap<String, FieldValue> =
             json(unsafe { text(values, "values") }?, "values")?;
         let allowed = choices(unsafe { text(allowed, "allowed") }?)?;
-        let proposals = engine.propose(id, &values, &allowed).map_err(input)?;
+        let proposals = engine.propose(id, &values, &allowed).map_err(refused)?;
         unsafe { set_result(written(&proposals), result_len) }
     })
 }
@@ -642,7 +690,7 @@ pub unsafe extern "C" fn lowline_engine_propose_field(
         let typed = unsafe { text(typed, "typed") }?;
         let proposal = engine
             .propose_field(id, &values, &allowed, field, Some(typed))
-            .map_err(input)?;
+            .map_err(refused)?;
         unsafe { set_result(written(&proposal), result_len) }
     })
 }
@@ -730,7 +778,7 @@ pub unsafe extern "C" fn lowline_engine_offer(
         let ranked: Vec<ExternalCandidate> = json(unsafe { text(ranked, "ranked") }?, "ranked")?;
         let offered = engine
             .offer(id, &values, &allowed, field, &ranked)
-            .map_err(input)?;
+            .map_err(refused)?;
         unsafe { set_result(written(&offered), result_len) }
     })
 }
@@ -774,7 +822,7 @@ pub unsafe extern "C" fn lowline_engine_settle(
             let attest = text(attest, "attest")?;
             if !attest.trim().is_empty() {
                 let attestation: Attestation = json(attest, "attest")?;
-                engine.attest(&mut draft, &attestation).map_err(input)?;
+                engine.attest(&mut draft, &attestation).map_err(refused)?;
             }
             let by = match by {
                 LOWLINE_SETTLED_BY_PERSON => SettledBy::Person,
@@ -790,7 +838,7 @@ pub unsafe extern "C" fn lowline_engine_settle(
             }
             let record = engine
                 .settle(id, &saved, &draft, by, settled_at)
-                .map_err(input)?;
+                .map_err(refused)?;
             set_result(written(&record), result_len)
         })
     }
@@ -842,7 +890,7 @@ pub unsafe extern "C" fn lowline_engine_record(
         };
         let record = engine
             .record(id, &saved, &settled, &checks, draft.as_ref(), settled_at)
-            .map_err(input)?;
+            .map_err(refused)?;
         unsafe { set_result(written(&record), result_len) }
     })
 }

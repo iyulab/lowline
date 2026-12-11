@@ -66,15 +66,73 @@ public sealed class FormsTests
         var list = new Dictionary<string, FieldValue> { ["owner"] = new[] { "kim", "lee" } };
         var text = new Dictionary<string, FieldValue> { ["topics"] = "a" };
 
-        foreach (var (values, field) in new[] { (list, "owner"), (text, "topics") })
+        foreach (var (values, field, reason) in new[]
+                 {
+                     (list, "owner", RefusalReason.TakesOne), (text, "topics", RefusalReason.TakesSeveral),
+                 })
         {
             var propose = () => forms.ProposeAsync(Seoul, "new", values, cancellationToken: Ct);
             var settle = () => forms.SettleAsync(Seoul, "new", values, null, cancellationToken: Ct);
-            await propose.Should().ThrowAsync<ArgumentException>().WithMessage($"*'{field}'*");
-            await settle.Should().ThrowAsync<ArgumentException>().WithMessage($"*'{field}'*");
+            var refusal = new Refusal { Record = "new", Field = field, Reason = reason };
+            (await propose.Should().ThrowAsync<LowlineRefusedException>().WithMessage($"*'{field}'*"))
+                .Which.Refusal.Should().Be(refusal);
+            (await settle.Should().ThrowAsync<LowlineRefusedException>()).Which.Refusal.Should().Be(refusal);
         }
 
+        var outside = () => forms.SettleAsync(
+            Seoul, "new", new Dictionary<string, FieldValue> { ["owner"] = "park" }, null, cancellationToken: Ct);
+        (await outside.Should().ThrowAsync<LowlineRefusedException>()).Which.Refusal.Should().Be(
+            new Refusal { Record = "new", Field = "owner", Reason = RefusalReason.NotAChoice, Value = "park" });
+
         (await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct)).Should().HaveCount(2);
+    }
+
+    /// <summary>Leaves <paramref name="engine"/> as a call that panicked while changing it does.</summary>
+    private static void Break(LowlineEngine engine)
+    {
+        var call = () => engine.Changed(Native.Panic);
+        call.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task A_broken_engine_is_built_again_from_the_store_on_its_next_use()
+    {
+        using var forms = new LowlineForms(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        forms.Define("intake", EngineTests.Intake);
+        var before = await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        before.Single().Suggestion.Should().NotBeNull();
+        var broken = await forms.EngineAsync(Seoul);
+
+        Break(broken);
+
+        var after = await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        after.Single().Suggestion!.Value.Should().Be(before.Single().Suggestion!.Value);
+        (await forms.EngineAsync(Seoul)).Should().NotBeSameAs(broken);
+
+        Break(await forms.EngineAsync(Seoul));
+        (await forms.ForgetAsync(Seoul, "r1", Ct)).Should().BeTrue();
+        (await forms.EngineAsync(Seoul)).Settled.Should().Be(39);
+    }
+
+    [Fact]
+    public async Task Saves_under_way_and_waiting_when_an_engine_breaks_are_both_kept()
+    {
+        var store = new SlowChoice(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        var engine = await forms.EngineAsync(Seoul);
+        var values = new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = "kim" };
+        var adding = store.SlowAdd = new TaskCompletionSource();
+
+        var underWay = forms.SettleAsync(Seoul, "first", values, null, cancellationToken: Ct);
+        var waiting = forms.SettleAsync(Seoul, "second", values, null, cancellationToken: Ct);
+        Break(engine);
+        var asked = forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        asked.IsCompleted.Should().BeFalse("the store is read again once the save under way is in it");
+        adding.SetResult();
+
+        await Task.WhenAll(underWay, waiting, asked).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        (await forms.EngineAsync(Seoul)).Settled.Should().Be(42);
     }
 
     [Fact]
@@ -167,14 +225,22 @@ public sealed class FormsTests
         forms.Define("intake", EngineTests.Intake);
         await forms.ProposeAsync(Seoul, "first", Customer("Acme"), cancellationToken: Ct);
 
-        // The first save starts a choice that reads the store and is slow to finish; thirty more saves land meanwhile.
+        // The first save after which the thresholds no longer stand starts a choice that reads the store and is slow
+        // to finish; the saves after it land meanwhile. Each waits until a running choice has read the store, so the
+        // choice reads the records up to the save that started it however late its worker runs.
         store.Slow = new TaskCompletionSource();
         for (var i = 0; i < 31; i++)
         {
             await forms.SettleAsync(
                 Seoul, $"n{i}", new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = "kim" }, null,
                 cancellationToken: Ct);
+            if (!forms.WhenTunedAsync(Seoul).IsCompleted)
+            {
+                await store.Read.Task.WaitAsync(Ct);
+            }
         }
+
+        store.Read.Task.IsCompleted.Should().BeTrue("a choice ran while the saves landed");
 
         store.Slow.SetResult();
         await forms.WhenTunedAsync(Seoul);
@@ -214,20 +280,34 @@ public sealed class FormsTests
     {
         public TaskCompletionSource? Slow { get; set; }
 
+        public TaskCompletionSource? SlowAdd { get; set; }
+
+        /// <summary>Completes once a read has taken the records while <see cref="Slow"/> holds it.</summary>
+        public TaskCompletionSource Read { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public async Task<IReadOnlyList<SettledRecord>> ReadRecordsAsync(
             LowlineScope scope, CancellationToken cancellationToken = default)
         {
             var records = await inner.ReadRecordsAsync(scope, cancellationToken);
             if (Slow is { } slow)
             {
+                Read.TrySetResult();
                 await slow.Task;
             }
 
             return records;
         }
 
-        public Task AddRecordAsync(LowlineScope scope, SettledRecord record, CancellationToken cancellationToken = default) =>
-            inner.AddRecordAsync(scope, record, cancellationToken);
+        public async Task AddRecordAsync(
+            LowlineScope scope, SettledRecord record, CancellationToken cancellationToken = default)
+        {
+            if (SlowAdd is { } slow)
+            {
+                await slow.Task;
+            }
+
+            await inner.AddRecordAsync(scope, record, cancellationToken);
+        }
 
         public Task<string?> ReadTuningAsync(LowlineScope scope, CancellationToken cancellationToken = default) =>
             inner.ReadTuningAsync(scope, cancellationToken);
