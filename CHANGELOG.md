@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-12
+
 ### Added
 
 - Input the engine refuses about one field says which field and why apart from the sentence, so a host can put it beside
