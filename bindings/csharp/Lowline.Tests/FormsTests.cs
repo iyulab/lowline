@@ -66,13 +66,23 @@ public sealed class FormsTests
         var list = new Dictionary<string, FieldValue> { ["owner"] = new[] { "kim", "lee" } };
         var text = new Dictionary<string, FieldValue> { ["topics"] = "a" };
 
-        foreach (var (values, field) in new[] { (list, "owner"), (text, "topics") })
+        foreach (var (values, field, reason) in new[]
+                 {
+                     (list, "owner", RefusalReason.TakesOne), (text, "topics", RefusalReason.TakesSeveral),
+                 })
         {
             var propose = () => forms.ProposeAsync(Seoul, "new", values, cancellationToken: Ct);
             var settle = () => forms.SettleAsync(Seoul, "new", values, null, cancellationToken: Ct);
-            await propose.Should().ThrowAsync<ArgumentException>().WithMessage($"*'{field}'*");
-            await settle.Should().ThrowAsync<ArgumentException>().WithMessage($"*'{field}'*");
+            var refusal = new Refusal { Record = "new", Field = field, Reason = reason };
+            (await propose.Should().ThrowAsync<LowlineRefusedException>().WithMessage($"*'{field}'*"))
+                .Which.Refusal.Should().Be(refusal);
+            (await settle.Should().ThrowAsync<LowlineRefusedException>()).Which.Refusal.Should().Be(refusal);
         }
+
+        var outside = () => forms.SettleAsync(
+            Seoul, "new", new Dictionary<string, FieldValue> { ["owner"] = "park" }, null, cancellationToken: Ct);
+        (await outside.Should().ThrowAsync<LowlineRefusedException>()).Which.Refusal.Should().Be(
+            new Refusal { Record = "new", Field = "owner", Reason = RefusalReason.NotAChoice, Value = "park" });
 
         (await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct)).Should().HaveCount(2);
     }

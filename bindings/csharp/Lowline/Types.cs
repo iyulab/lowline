@@ -749,6 +749,55 @@ public sealed record Attestation
     [JsonPropertyName("held")] public IReadOnlyDictionary<string, double>? Held { get; init; }
 }
 
+/// <summary>What the engine refused about one field (<see cref="LowlineRefusedException"/>).</summary>
+public sealed record Refusal
+{
+    /// <summary>The record it was given for; <c>null</c> for an <see cref="Attestation"/>, which names none.</summary>
+    [JsonPropertyName("record")] public string? Record { get; init; }
+
+    /// <summary>The field, by its name in the form — or the name given, when the form has no such field.</summary>
+    [JsonPropertyName("field")] public required string Field { get; init; }
+
+    /// <summary>What was wrong.</summary>
+    [JsonPropertyName("reason")] public required RefusalReason Reason { get; init; }
+
+    /// <summary>What was given, when it says more than the reason: the value that is none of the choices
+    /// (<see cref="RefusalReason.NotAChoice"/>), or the number that is no probability
+    /// (<see cref="RefusalReason.CheckProbability"/>).</summary>
+    [JsonPropertyName("value")] public string? Value { get; init; }
+}
+
+/// <summary>What was wrong with what the engine was given about a field (<see cref="Refusal"/>). The first four are about
+/// a value, which a person may have given; the rest are about how the host says the field was settled. A later version may
+/// add one.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<RefusalReason>))]
+public enum RefusalReason
+{
+    /// <summary>The form has no such field.</summary>
+    [JsonStringEnumMemberName("notOnForm")] NotOnForm,
+
+    /// <summary>Several values for a field that takes one.</summary>
+    [JsonStringEnumMemberName("takesOne")] TakesOne,
+
+    /// <summary>A text for a decided field that takes several values.</summary>
+    [JsonStringEnumMemberName("takesSeveral")] TakesSeveral,
+
+    /// <summary>A value that is none of the field's choices.</summary>
+    [JsonStringEnumMemberName("notAChoice")] NotAChoice,
+
+    /// <summary>A settlement or a check of a field the form does not decide.</summary>
+    [JsonStringEnumMemberName("notDecided")] NotDecided,
+
+    /// <summary>A check said among the settlements, without the probability it was drawn with.</summary>
+    [JsonStringEnumMemberName("checkWithoutProbability")] CheckWithoutProbability,
+
+    /// <summary>A check drawn with a number that is not a probability above 0 and at most 1.</summary>
+    [JsonStringEnumMemberName("checkProbability")] CheckProbability,
+
+    /// <summary>The field is said to be both settled and checked.</summary>
+    [JsonStringEnumMemberName("settledAndChecked")] SettledAndChecked,
+}
+
 /// <summary>Why <see cref="LowlineEngine.RestorePrior"/> did not put a prior back — nothing changed. A host shows the
 /// person which it was in its own words: <see cref="Kind"/> says it, the other members name what to show beside
 /// it.</summary>
@@ -794,6 +843,7 @@ public sealed record Staleness(string Reason, JsonElement? Detail = null);
 /// <c>LowlineJson.Default</c> rather than writing the shape again.</summary>
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(List<Proposal>))]
+[JsonSerializable(typeof(Refusal))]
 [JsonSerializable(typeof(List<FillField>))]
 [JsonSerializable(typeof(List<JudgedValue>))]
 [JsonSerializable(typeof(List<string>))]

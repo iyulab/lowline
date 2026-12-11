@@ -9,8 +9,8 @@ use gil::schema::{AttributePolicy, AttributeRole, Record, Schema};
 use gil::tuning::Tuning;
 
 use super::{
-    FieldReport, Prior, PriorPromises, PriorRefused, Tune, Tuned, annotate, proposal, record,
-    schema, tune,
+    FieldReport, Prior, PriorPromises, PriorRefused, Refused, RefusedReason, Tune, Tuned, annotate,
+    proposal, record, schema, tune,
 };
 use crate::proposal::{Layer, Proposal};
 use crate::provenance::{Attestation, Draft, Fit, Origin, SettledBy, Settlement, SettlementKind};
@@ -425,7 +425,7 @@ impl Engine {
     /// may take any value. The record's own saved version, if it was learned, is not evidence for itself.
     ///
     /// # Errors
-    /// For a value in a shape its field does not take: several values for a field that takes one, or a text for a decided
+    /// [`Refused`], for a value in a shape its field does not take: several values for a field that takes one, or a text for a decided
     /// field that takes several. A field left empty is in neither shape, and a value for a field the form does not have is
     /// passed by.
     pub fn propose(
@@ -433,7 +433,7 @@ impl Engine {
         id: &str,
         values: &BTreeMap<String, FieldValue>,
         allowed: &BTreeMap<String, Vec<String>>,
-    ) -> Result<Vec<Proposal>, String> {
+    ) -> Result<Vec<Proposal>, Refused> {
         self.check_shapes(id, values)?;
         let known = record(id, &self.fields, values, &[], 0);
         let shown = self
@@ -609,7 +609,7 @@ impl Engine {
         allowed: &BTreeMap<String, Vec<String>>,
         field: &str,
         typed: Option<&str>,
-    ) -> Result<Option<Proposal>, String> {
+    ) -> Result<Option<Proposal>, Refused> {
         self.check_shapes(id, values)?;
         let Some((resolved, attribute)) = self.on_form(field) else {
             return Ok(None);
@@ -687,7 +687,7 @@ impl Engine {
         allowed: &BTreeMap<String, Vec<String>>,
         field: &str,
         ranked: &[ExternalCandidate],
-    ) -> Result<Option<Proposal>, String> {
+    ) -> Result<Option<Proposal>, Refused> {
         self.check_shapes(id, values)?;
         let Some((resolved, attribute)) = self.on_form(field) else {
             return Ok(None);
@@ -752,7 +752,7 @@ impl Engine {
     /// stamped with the form's version: the engine knows the version it holds now, not the one the record was settled
     /// under.
     ///
-    /// The error names the first thing the form does not hold: a value for a field it does not have, several values
+    /// The error ([`Refused`]) names the first thing the form does not hold: a value for a field it does not have, several values
     /// for a field that takes one, a text for a decided field that takes several, a settlement or check for a field it does
     /// not decide, a check drawn with a probability outside (0, 1], a field both settled and checked, or a check said in `settled` — it carries the
     /// probability it was drawn with, so it is given in `checks`.
@@ -764,7 +764,7 @@ impl Engine {
         checks: &BTreeMap<String, f64>,
         draft: Option<&Draft>,
         settled_at: i64,
-    ) -> Result<Record, String> {
+    ) -> Result<Record, Refused> {
         self.check_saved(id, saved, false)?;
         for (name, kind) in settled {
             if !self
@@ -772,14 +772,13 @@ impl Engine {
                 .iter()
                 .any(|f| &f.field.name == name && f.role == Role::Decided)
             {
-                return Err(format!(
-                    "record '{id}' says how '{name}' was settled, which the form does not decide"
-                ));
+                return Err(Refused::new(Some(id), name, RefusedReason::NotDecided));
             }
             if *kind == SettlementKind::Check {
-                return Err(format!(
-                    "record '{id}' settles '{name}' as a check, which carries the probability it was drawn with — \
-                     give it in the checks"
+                return Err(Refused::new(
+                    Some(id),
+                    name,
+                    RefusedReason::CheckWithoutProbability,
                 ));
             }
         }
@@ -789,17 +788,20 @@ impl Engine {
                 .iter()
                 .any(|f| &f.field.name == name && f.role == Role::Decided)
             {
-                return Err(format!(
-                    "record '{id}' checks '{name}', which the form does not decide"
-                ));
+                return Err(Refused::new(Some(id), name, RefusedReason::NotDecided));
             }
             if !(*probability > 0.0 && *probability <= 1.0) {
-                return Err(format!(
-                    "record '{id}' checks '{name}' drawn with {probability}, not a probability above 0 and at most 1"
-                ));
+                return Err(
+                    Refused::new(Some(id), name, RefusedReason::CheckProbability)
+                        .given(probability),
+                );
             }
             if settled.contains_key(name) {
-                return Err(format!("record '{id}' both settles and checks '{name}'"));
+                return Err(Refused::new(
+                    Some(id),
+                    name,
+                    RefusedReason::SettledAndChecked,
+                ));
             }
         }
         let settlements: Vec<Settlement> = self
@@ -841,25 +843,31 @@ impl Engine {
     ///
     /// # Errors
     /// For a field the form does not decide, and for a probability that is not above 0 and at most 1.
-    pub fn attest(&self, draft: &mut Draft, attestation: &Attestation) -> Result<(), String> {
-        for name in attestation.held.keys() {
+    pub fn attest(&self, draft: &mut Draft, attestation: &Attestation) -> Result<(), Refused> {
+        for (name, probability) in &attestation.held {
             if !self
                 .fields
                 .iter()
                 .any(|f| &f.field.name == name && f.role == Role::Decided)
             {
-                return Err(format!(
-                    "attestation says '{name}' was drawn for a check, which the form does not decide"
-                ));
+                return Err(Refused::new(None, name, RefusedReason::NotDecided));
+            }
+            if !(*probability > 0.0 && *probability <= 1.0) {
+                return Err(
+                    Refused::new(None, name, RefusedReason::CheckProbability).given(probability)
+                );
             }
         }
-        draft.attest(attestation)
+        draft
+            .attest(attestation)
+            .expect("the probabilities were checked above");
+        Ok(())
     }
 
     /// Settles the record `id` as saved — its `saved` values, and the `draft` that kept what was shown for it and what
     /// happened to that — learns it, and gives back the record for the host to store. `settled_at` is in 100-nanosecond
     /// ticks since the Unix epoch, UTC. The thresholds are not chosen again here: [`Engine::stale`] says when they should
-    /// be. A value the form does not hold is refused, and nothing is learned: a field it does not have, several values
+    /// be. A value the form does not hold is refused ([`Refused`]), and nothing is learned: a field it does not have, several values
     /// for a field that takes one, a text for a decided field that takes several, or a value none of a choice field's
     /// choices (unless the field also takes others).
     pub fn settle(
@@ -869,7 +877,7 @@ impl Engine {
         draft: &Draft,
         by: SettledBy,
         settled_at: i64,
-    ) -> Result<Record, String> {
+    ) -> Result<Record, Refused> {
         self.check_saved(id, saved, true)?;
         let decided = self
             .fields
@@ -895,19 +903,15 @@ impl Engine {
     /// Refuses a value in a shape its field does not take, which Gil answers with a panic: several values for a field that
     /// takes one, or a text for a decided field that takes several. An observed field that takes several is one clue to
     /// Gil, so a text serves it as well as a set. An empty value is in no shape, and is left out of what Gil is given.
-    fn check_shapes(&self, id: &str, values: &BTreeMap<String, FieldValue>) -> Result<(), String> {
+    fn check_shapes(&self, id: &str, values: &BTreeMap<String, FieldValue>) -> Result<(), Refused> {
         for f in &self.fields {
             let name = &f.field.name;
             match values.get(name).filter(|v| !v.is_blank()) {
                 Some(FieldValue::Many(_)) if !f.field.multiple => {
-                    return Err(format!(
-                        "record '{id}' has several values for '{name}', which takes one"
-                    ));
+                    return Err(Refused::new(Some(id), name, RefusedReason::TakesOne));
                 }
                 Some(FieldValue::One(_)) if f.field.multiple && f.role == Role::Decided => {
-                    return Err(format!(
-                        "record '{id}' has a text for '{name}', which takes several values: give a list"
-                    ));
+                    return Err(Refused::new(Some(id), name, RefusedReason::TakesSeveral));
                 }
                 _ => {}
             }
@@ -925,13 +929,11 @@ impl Engine {
         id: &str,
         saved: &BTreeMap<String, FieldValue>,
         choices: bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Refused> {
         self.check_shapes(id, saved)?;
         for (name, value) in saved {
             let Some(field) = self.fields.iter().find(|f| &f.field.name == name) else {
-                return Err(format!(
-                    "record '{id}' has a value for '{name}', which the form does not have"
-                ));
+                return Err(Refused::new(Some(id), name, RefusedReason::NotOnForm));
             };
             let field = &field.field;
             if !choices || field.kind != FieldKind::Choice || field.open || field.choices.is_empty()
@@ -946,9 +948,7 @@ impl Engine {
                 .iter()
                 .find(|t| !t.trim().is_empty() && !field.choices.contains(t))
             {
-                return Err(format!(
-                    "record '{id}' has '{outside}' for '{name}', which is none of its choices"
-                ));
+                return Err(Refused::new(Some(id), name, RefusedReason::NotAChoice).given(outside));
             }
         }
         Ok(())

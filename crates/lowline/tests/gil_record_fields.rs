@@ -388,7 +388,9 @@ fn the_hosts_attestation_names_only_fields_the_form_decides() {
             )
             .unwrap_err();
         assert!(
-            refused.contains(name) && refused.contains("does not decide"),
+            refused.field == *name
+                && refused.record.is_none()
+                && refused.reason == lowline::gil::RefusedReason::NotDecided,
             "{refused}"
         );
         assert_eq!(draft.by(), Some("screen-1"), "{name}");

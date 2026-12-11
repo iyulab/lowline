@@ -311,6 +311,17 @@ public static class LowlineEndpoints
         {
             await respond().ConfigureAwait(false);
         }
+        catch (LowlineRefusedException refused)
+        {
+            // The field and the reason go beside the engine's sentence, for a page that says it in its own words.
+            await Results.Problem(
+                    refused.Message, statusCode: StatusCodes.Status400BadRequest,
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["field"] = refused.Refusal.Field, ["reason"] = refused.Refusal.Reason,
+                    })
+                .ExecuteAsync(context).ConfigureAwait(false);
+        }
         catch (ArgumentException refused)
         {
             await Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest)

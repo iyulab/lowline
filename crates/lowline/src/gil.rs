@@ -435,6 +435,120 @@ impl Prior {
     }
 }
 
+/// Why the engine refused what it was given about one field — nothing was learned or changed. A host puts it beside the
+/// field, in its own words: `reason` says what was wrong, `field` where. [`std::fmt::Display`] is the engine's own
+/// sentence, for a log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+pub struct Refused {
+    /// The record it was given for; `None` for an attestation, which names none.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub record: Option<String>,
+    /// The field, by its name in the form — or the name given, when the form has no such field.
+    pub field: String,
+    pub reason: RefusedReason,
+    /// What was given, when it says more than the reason: the value that is none of the choices
+    /// ([`RefusedReason::NotAChoice`]), or the number that is no probability ([`RefusedReason::CheckProbability`]).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub value: Option<String>,
+}
+
+/// What was wrong with what the engine was given about a field ([`Refused`]). The first four are about a value, which a
+/// person may have given; the rest are about how the host says the field was settled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[non_exhaustive]
+pub enum RefusedReason {
+    /// The form has no such field.
+    NotOnForm,
+    /// Several values for a field that takes one.
+    TakesOne,
+    /// A text for a decided field that takes several values.
+    TakesSeveral,
+    /// A value that is none of the field's choices.
+    NotAChoice,
+    /// A settlement or a check of a field the form does not decide.
+    NotDecided,
+    /// A check said among the settlements, without the probability it was drawn with.
+    CheckWithoutProbability,
+    /// A check drawn with a number that is not a probability above 0 and at most 1.
+    CheckProbability,
+    /// The field is said to be both settled and checked.
+    SettledAndChecked,
+}
+
+impl Refused {
+    /// About `field` of the record `record`, or of an attestation, which names none.
+    pub(crate) fn new(record: Option<&str>, field: &str, reason: RefusedReason) -> Self {
+        Self {
+            record: record.map(str::to_owned),
+            field: field.to_owned(),
+            reason,
+            value: None,
+        }
+    }
+
+    /// With what was given.
+    pub(crate) fn given(self, value: impl ToString) -> Self {
+        Self {
+            value: Some(value.to_string()),
+            ..self
+        }
+    }
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.record {
+            Some(record) => write!(f, "record '{record}' ")?,
+            None => write!(f, "the attestation ")?,
+        }
+        let field = &self.field;
+        let value = self.value.as_deref().unwrap_or_default();
+        match self.reason {
+            RefusedReason::NotOnForm => {
+                write!(f, "has a value for '{field}', which the form does not have")
+            }
+            RefusedReason::TakesOne => {
+                write!(f, "has several values for '{field}', which takes one")
+            }
+            RefusedReason::TakesSeveral => write!(
+                f,
+                "has a text for '{field}', which takes several values: give a list"
+            ),
+            RefusedReason::NotAChoice => write!(
+                f,
+                "has '{value}' for '{field}', which is none of its choices"
+            ),
+            RefusedReason::NotDecided => write!(
+                f,
+                "says how '{field}' was settled or checked, which the form does not decide"
+            ),
+            RefusedReason::CheckWithoutProbability => write!(
+                f,
+                "settles '{field}' as a check, which carries the probability it was drawn with — give it in the checks"
+            ),
+            RefusedReason::CheckProbability => write!(
+                f,
+                "checks '{field}' drawn with {value}, not a probability above 0 and at most 1"
+            ),
+            RefusedReason::SettledAndChecked => {
+                write!(f, "both settles and checks '{field}'")
+            }
+        }
+    }
+}
+
+impl std::error::Error for Refused {}
+
 /// Why [`Engine::restore_prior`] did not put a prior back — nothing changed. A host shows the person which it was in its
 /// own words: the kind says it, the fields name what to show beside it. With the `serde` feature it reads and writes as
 /// JSON tagged by `kind` (`scale`, `notDecided`, `doesNotFit`).
