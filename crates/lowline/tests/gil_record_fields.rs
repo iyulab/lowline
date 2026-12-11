@@ -93,9 +93,12 @@ fn a_person_taking_an_answer_leaves_what_was_in_view_and_what_the_draft_reported
     );
 
     // Gil counts the line it is handed back the same as the decision the engine would have built.
-    let from_line = gil::usage::usage(std::slice::from_ref(&stored));
+    let from_line = gil::usage::usage(intake.schema(), std::slice::from_ref(&stored));
     let settlements = draft.settle(["owner"], &values, SettledBy::Person);
-    let from_decision = gil::usage::usage(&[engine::decision(proposal, settlements.first())]);
+    let from_decision = gil::usage::usage(
+        intake.schema(),
+        &[engine::decision(proposal, settlements.first())],
+    );
     assert_eq!(
         (
             from_line["owner"].answered,
@@ -164,7 +167,7 @@ fn a_check_keeps_the_answer_the_person_was_not_shown() {
     assert_eq!(stored.sources["owner"], gil::decider::Source::KeyMemory);
     assert_eq!(stored.settle_ms["owner"], 800);
 
-    let counts = gil::usage::usage(&[stored]);
+    let counts = gil::usage::usage(intake.schema(), &[stored]);
     let owner = &counts["owner"];
     assert_eq!((owner.checked, owner.checked_right), (1, 1));
     assert_eq!(owner.judged_weight, 4.0);
@@ -256,7 +259,7 @@ fn a_record_drawn_for_audit_is_settled_again_by_another_person_as_checks() {
     assert_eq!(second.probabilities["owner"], 0.1);
     assert_eq!(second.settled_by["owner"], "person-2");
     assert_eq!(second.suggested["owner"], "kim");
-    let owner = &gil::usage::usage(&[first, second])["owner"];
+    let owner = &gil::usage::usage(intake.schema(), &[first, second])["owner"];
     assert_eq!((owner.checked, owner.checked_right), (1, 1));
 }
 

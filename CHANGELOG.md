@@ -8,8 +8,18 @@ All notable changes to this project are written here. The format follows
 
 ### Changed
 
+- Rust `iyulab-gil` 0.16 (was 0.15).
+- Rust: `gil::aggregate` and `gil::share` take the form's schema first (`gil::schema(name, &fields)`, or
+  `Engine::schema`), which says the fields with classes. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
+  called as before.
 - NuGet `Lowline.Extensions.AI` depends on `Microsoft.Extensions.AI.Abstractions` 11.1.0 (was 11.0.1), and
   `Lowline.Sqlite` on `Microsoft.Data.Sqlite` 11.0.1 (was 11.0.0).
+
+### Fixed
+
+- A class held back for a check (a field with `coarse`) counts as right when the value settled lies in it. Every such check
+  counted as wrong, so the usage counts and the weekly aggregate said too low a precision for the field. Suggestions and
+  thresholds were not affected. Counts made before from such a field are to be made again from the records.
 
 ## [0.14.0] - 2026-12-08
 
