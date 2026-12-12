@@ -16,7 +16,7 @@ pub use engine::{Engine, Stale};
 /// [`tune`] and [`Engine`] read. With the `serde` feature it reads from and writes to the line's JSON, so a host keeping
 /// its lines needs no dependency on Gil of its own (and none whose version could differ from the one the engine uses).
 pub use gil::schema::Record;
-pub use shared::{FORMAT as SHARED_FORMAT, SharedCounts, SharedCut, share};
+pub use shared::{FORMAT as SHARED_FORMAT, SharedCounts, SharedCut, SharedUnkept, share};
 pub use unkept::Unkept;
 
 use crate::policy::Policy;
