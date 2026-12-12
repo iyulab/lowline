@@ -688,11 +688,41 @@ public sealed record LowlineSharedCounts
     /// <summary>The version of the decider, Gil.</summary>
     [JsonPropertyName("gil")] public string Gil { get; init; } = "";
 
+    /// <summary>The precision the suggestions are held to: what <see cref="Unkept"/> measures a field against, so that a
+    /// week nothing was said in can be read.</summary>
+    [JsonPropertyName("target_precision")] public double TargetPrecision { get; init; }
+
     /// <summary>The decisions the cuts hold: records with distinct ids first settled in a week that is over.</summary>
     [JsonPropertyName("decisions")] public int Decisions { get; init; }
 
     /// <summary>The cuts, by week and then by when their form version was first used, oldest first.</summary>
     [JsonPropertyName("cuts")] public IReadOnlyList<SharedCut> Cuts { get => field ?? []; init; } = [];
+
+    /// <summary>The numbers of the fields in the cuts whose suggestions can be a class of values (<c>coarse</c> in the form's
+    /// definition), in order.</summary>
+    [JsonPropertyName("coarse")] public IReadOnlyList<int> Coarse { get => field ?? []; init; } = [];
+
+    /// <summary>Experimental. The weeks by whose end a field's suggestions had stopped keeping their promise
+    /// (<see cref="LowlineEngine.UnkeptPromises"/>), oldest first. Only weeks something was settled in are looked at:
+    /// such a week that is not here is one nothing was said in.</summary>
+    [JsonPropertyName("unkept")] public IReadOnlyList<SharedUnkept> Unkept { get => field ?? []; init; } = [];
+}
+
+/// <summary>Experimental. A field whose suggestions had stopped keeping their promise by the end of a week, as the records
+/// settled until then say, without its name.</summary>
+public sealed record SharedUnkept
+{
+    /// <summary>The ISO 8601 week, UTC, such as <c>2026-W47</c>.</summary>
+    [JsonPropertyName("week")] public string Week { get; init; } = "";
+
+    /// <summary>The field's number, as in <see cref="SharedCut.Usage"/>.</summary>
+    [JsonPropertyName("field")] public int Field { get; init; }
+
+    /// <summary>How many of the last <see cref="Judged"/> suggestions were right.</summary>
+    [JsonPropertyName("right")] public int Right { get; init; }
+
+    /// <summary>The suggestions judged: the last whose rightness came back.</summary>
+    [JsonPropertyName("judged")] public int Judged { get; init; }
 }
 
 /// <summary>The decisions first settled in one week on one form version (<see cref="AggregateCut"/>), without
