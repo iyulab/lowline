@@ -8,23 +8,31 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
-- Input the engine refuses about one field says which field and why apart from the sentence, so a host can put it beside
-  the field in its own words: .NET `LowlineRefusedException` (an `ArgumentException`) with `Refusal` — `Field`, `Reason`
-  (`RefusalReason`: the form has no such field, it takes one value, it takes several, the value is none of its choices, …),
-  the record, and the value where that says more; C ABI `lowline_last_refused`; Rust `gil::Refused`.
 - What a host hands on about how its suggestions went (`ShareCounts`) also says which fields' suggestions can be a class of
   values (`coarse`) and — experimental — the weeks by whose end a field's suggestions had stopped keeping their promise, with
   how many of its last hundred were right (`unkept`), against the precision the suggestions are held to
   (`target_precision`). Fields are numbers, as before; no value, text or name is in it. Where
-  someone agreed to the counts of 0.14.0 being handed on, tell them of these two. .NET `LowlineSharedCounts.Coarse` and
+  someone agreed to the counts of 0.15.0 being handed on, tell them of these two. .NET `LowlineSharedCounts.Coarse` and
   `Unkept` (`SharedUnkept`) and `TargetPrecision`; Rust `gil::SharedUnkept`.
+
+### Changed
+
+- Rust: `gil::share` takes the target precision last. `Engine::share`, the C ABI and .NET are called as before.
+
+## [0.15.0] - 2026-12-12
+
+### Added
+
+- Input the engine refuses about one field says which field and why apart from the sentence, so a host can put it beside
+  the field in its own words: .NET `LowlineRefusedException` (an `ArgumentException`) with `Refusal` — `Field`, `Reason`
+  (`RefusalReason`: the form has no such field, it takes one value, it takes several, the value is none of its choices, …),
+  the record, and the value where that says more; C ABI `lowline_last_refused`; Rust `gil::Refused`.
 
 ### Changed
 
 - Rust `iyulab-gil` 0.16 (was 0.15).
 - Rust: `gil::aggregate` and `gil::share` take the form's schema first (`gil::schema(name, &fields)`, or
-  `Engine::schema`), which says the fields with classes,
-  and `gil::share` the target precision last. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
+  `Engine::schema`), which says the fields with classes. `Engine::usage`, `aggregate` and `share`, the C ABI and .NET are
   called as before.
 - The C ABI version is 9. The NuGet package carries the native library that goes with it.
 - Rust: the error of `gil::Engine::propose`, `propose_field`, `offer`, `settle`, `record` and `attest` is `gil::Refused`
