@@ -3,7 +3,7 @@ namespace Lowline;
 /// <summary>What a host's forms run on: the store their records are kept in, and the forms themselves.</summary>
 public class LowlineOptions
 {
-    private readonly Dictionary<string, string> _forms = [];
+    private readonly Dictionary<string, LowlineForms.Definition> _definitions = [];
 
     /// <summary>The store the settled records and the tuning are kept in.</summary>
     public ILowlineStore? Store { get; set; }
@@ -15,7 +15,7 @@ public class LowlineOptions
     public LowlineSharing? Sharing { get; set; }
 
     /// <summary>The forms defined so far, by name.</summary>
-    public IReadOnlyDictionary<string, string> Forms => _forms;
+    public IReadOnlyDictionary<string, string> Forms => _definitions.ToDictionary(d => d.Key, d => d.Value.Json);
 
     /// <summary>Keeps the records in <paramref name="store"/>.</summary>
     public LowlineOptions UseStore(ILowlineStore store)
@@ -43,14 +43,17 @@ public class LowlineOptions
         return this;
     }
 
-    /// <summary>Defines form <paramref name="name"/> — see <see cref="LowlineForms.Define"/>. A definition the engine
-    /// refuses is refused here, so a host whose forms do not resolve fails as it starts.</summary>
-    /// <exception cref="ArgumentException">The definition is not a JSON object, or the engine refuses it.</exception>
-    public LowlineOptions Form(string name, string definitionJson)
+    /// <summary>Defines form <paramref name="name"/>, with <paramref name="priors"/> to answer from until its own
+    /// records choose thresholds — see <see cref="LowlineForms.Define"/>. A definition or prior the engine refuses is
+    /// refused here, so a host whose forms do not resolve fails as it starts.</summary>
+    /// <exception cref="ArgumentException">The definition is not a JSON object, or the engine refuses it, or a prior is
+    /// not JSON of a prior's shape.</exception>
+    /// <exception cref="LowlinePriorRefusedException">The engine refuses a prior.</exception>
+    public LowlineOptions Form(string name, string definitionJson, IEnumerable<string>? priors = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentException.ThrowIfNullOrEmpty(definitionJson);
-        _forms[name] = LowlineForms.Checked(name, definitionJson);
+        _definitions[name] = LowlineForms.Checked(name, definitionJson, priors);
         return this;
     }
 
@@ -64,9 +67,9 @@ public class LowlineOptions
             time,
             Model,
             Sharing);
-        foreach (var (name, definition) in _forms)
+        foreach (var (name, definition) in _definitions)
         {
-            forms.Define(name, definition);
+            forms.DefineChecked(name, definition);
         }
 
         return forms;

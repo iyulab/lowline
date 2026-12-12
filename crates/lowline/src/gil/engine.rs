@@ -399,9 +399,9 @@ impl Engine {
     }
 
     /// The counts of the settled `records` for the weeks over by `now`, to hand on as `source` ([`super::share`]): the
-    /// aggregate with the fields and form versions as numbers. The engine sends nothing anywhere; nothing about it changes.
+    /// aggregate with the fields and form versions as numbers, and the weeks [`Engine::unkept`] would have spoken in. The engine sends nothing anywhere; nothing about it changes.
     pub fn share(&self, records: &[Record], source: &str, now: i64) -> super::SharedCounts {
-        super::share(&self.base, records, source, now)
+        super::share(&self.base, records, source, now, self.tune.target_precision)
     }
 
     /// Experimental. The decided fields whose suggestions stopped keeping their promise on the settled `records` — all of
