@@ -25,6 +25,54 @@ public sealed class FormsTests
     private static Dictionary<string, FieldValue> Customer(string name) => new() { ["customer"] = name };
 
     [Fact]
+    public async Task A_form_defined_with_a_prior_answers_from_it_before_its_records_choose_and_after_it_is_defined_again()
+    {
+        using var elsewhere = LowlineEngine.Create(EngineTests.Intake);
+        elsewhere.Tune(EngineTests.Alternating(40).Select(r => r.Json));
+        var prior = elsewhere.Prior("owner", "40 sample records")!;
+
+        // Four records: too few for thresholds of their own, enough to have something to suggest.
+        var store = await StoreWith(Seoul, EngineTests.Alternating(4));
+        foreach (var record in EngineTests.Alternating(4))
+        {
+            await store.AddRecordAsync(Busan, record, Ct);
+        }
+
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake, [prior]);
+        var shown = await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        shown[0].Suggestion!.Value.Should().Be("kim");
+        shown[0].Prior.Should().Be("40 sample records");
+
+        forms.Define("intake", EngineTests.Intake, [prior]);
+        (await forms.ProposeAsync(Busan, "new", Customer("Acme"), cancellationToken: Ct))[0].Prior
+            .Should().Be("40 sample records", "an engine started after the form is defined again takes its priors too");
+
+        forms.Define("intake", EngineTests.Intake);
+        (await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct))[0].Suggestion
+            .Should().BeNull("defined again without the prior, the form has nothing to answer with");
+    }
+
+    [Fact]
+    public async Task A_prior_the_form_cannot_take_is_refused_as_the_form_is_defined_and_the_form_is_left_as_it_was()
+    {
+        using var elsewhere = LowlineEngine.Create(EngineTests.Intake);
+        elsewhere.Tune(EngineTests.Alternating(40).Select(r => r.Json));
+        var other = System.Text.Json.Nodes.JsonNode.Parse(elsewhere.Prior("owner", "40 sample records")!)!;
+        other["field"] = "customer";
+
+        using var forms = new LowlineForms(new InMemoryLowlineStore());
+        var define = () => forms.Define("intake", EngineTests.Intake, [other.ToJsonString()]);
+        define.Should().Throw<LowlinePriorRefusedException>()
+            .Which.Refusal.Should().Be(new PriorRefusal { Kind = PriorRefusalKind.NotDecided, Field = "customer" });
+        var propose = () => forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        await propose.Should().ThrowAsync<ArgumentException>().WithMessage("No form is defined as 'intake'.*");
+
+        var options = () => new LowlineOptions().Form("intake", EngineTests.Intake, [other.ToJsonString()]);
+        options.Should().Throw<LowlinePriorRefusedException>();
+    }
+
+    [Fact]
     public async Task The_aggregate_counts_an_audit_with_the_decision_it_audits_and_holds_no_content()
     {
         var definition = System.Text.Json.Nodes.JsonNode.Parse(EngineTests.Intake)!.AsObject();
