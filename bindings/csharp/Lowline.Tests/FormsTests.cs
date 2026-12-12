@@ -274,6 +274,132 @@ public sealed class FormsTests
         (await store.ReadTuningAsync(Seoul, Ct)).Should().Contain("\"settled\":40");
     }
 
+    /// <summary><see cref="EngineTests.Intake"/> with <paramref name="more"/> among the owner's choices.</summary>
+    private static string IntakeWith(params string[] more)
+    {
+        var definition = System.Text.Json.Nodes.JsonNode.Parse(EngineTests.Intake)!.AsObject();
+        var choices = definition["form"]!["fields"]![1]!["choices"]!.AsArray();
+        foreach (var choice in more)
+        {
+            choices.Add(choice);
+        }
+
+        return definition.ToJsonString();
+    }
+
+    private static Dictionary<string, FieldValue> Owned(string customer, string owner) =>
+        new() { ["customer"] = customer, ["owner"] = owner };
+
+    [Fact]
+    public async Task A_form_defined_again_goes_on_answering_until_its_new_engine_stands()
+    {
+        var store = new SlowChoice(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        var before = (await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct)).Single();
+        before.Suggestion!.Value.Should().Be("kim");
+
+        store.Slow = new TaskCompletionSource();
+        forms.Define("intake", IntakeWith("park"));
+        await store.Read.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        var meanwhile = await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct)
+            .WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        meanwhile.Single().Suggestion!.Value.Should().Be("kim", "the engine running answers while the new one is built");
+        forms.WhenDefinedAsync(Seoul).IsCompleted.Should().BeFalse();
+
+        store.Slow.SetResult();
+        store.Slow = null;
+        await forms.WhenDefinedAsync(Seoul).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        var after = (await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct)).Single();
+        after.Suggestion!.Value.Should().Be("kim", "the records and their thresholds carry over");
+        (await forms.EngineAsync(Seoul)).Settled.Should().Be(40);
+        await forms.SettleAsync(Seoul, "p1", Owned("Gamma", "park"), null, cancellationToken: Ct);
+    }
+
+    [Fact]
+    public async Task A_save_made_while_a_form_is_defined_again_goes_to_its_new_engine()
+    {
+        var store = new SlowChoice(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+
+        store.Slow = new TaskCompletionSource();
+        forms.Define("intake", IntakeWith("park"));
+        await store.Read.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        var saving = forms.SettleAsync(Seoul, "p1", Owned("Gamma", "park"), null, cancellationToken: Ct);
+        saving.IsCompleted.Should().BeFalse("a value only the new definition takes waits for its engine");
+
+        store.Slow.SetResult();
+        store.Slow = null;
+        await saving.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        (await forms.EngineAsync(Seoul)).Settled.Should().Be(41);
+        (await store.ReadRecordsAsync(Seoul, Ct)).Should().HaveCount(41);
+    }
+
+    [Fact]
+    public async Task A_save_under_way_when_a_form_is_defined_again_is_learned_by_its_new_engine()
+    {
+        var store = new SlowChoice(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+        var adding = store.SlowAdd = new TaskCompletionSource();
+
+        var underWay = forms.SettleAsync(Seoul, "first", Owned("Acme", "kim"), null, cancellationToken: Ct);
+        await store.Adding.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        store.Slow = new TaskCompletionSource();
+        forms.Define("intake", IntakeWith("park"));
+        await store.Read.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        store.Slow.SetResult();
+        store.Slow = null;
+        store.SlowAdd = null;
+        adding.SetResult();
+
+        await Task.WhenAll(underWay, forms.WhenDefinedAsync(Seoul)).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        (await forms.EngineAsync(Seoul)).Settled.Should().Be(41, "the new engine read the store before the save was in it");
+    }
+
+    [Fact]
+    public async Task A_form_defined_twice_in_a_row_answers_by_the_later_definition()
+    {
+        var store = new SlowChoice(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        await forms.ProposeAsync(Seoul, "new", Customer("Acme"), cancellationToken: Ct);
+
+        store.Slow = new TaskCompletionSource();
+        forms.Define("intake", IntakeWith("park"));
+        forms.Define("intake", IntakeWith("choi"));
+        store.Slow.SetResult();
+        store.Slow = null;
+        await forms.WhenDefinedAsync(Seoul).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        await forms.SettleAsync(Seoul, "c1", Owned("Gamma", "choi"), null, cancellationToken: Ct);
+        var park = () => forms.SettleAsync(Seoul, "p1", Owned("Gamma", "park"), null, cancellationToken: Ct);
+        (await park.Should().ThrowAsync<LowlineRefusedException>()).Which.Refusal.Reason
+            .Should().Be(RefusalReason.NotAChoice);
+    }
+
+    [Fact]
+    public async Task A_form_whose_new_engine_could_not_be_built_is_built_on_its_next_use()
+    {
+        var store = new SlowChoice(await StoreWith(Seoul, EngineTests.Alternating(40)));
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        var running = await forms.EngineAsync(Seoul);
+
+        store.FailRead = new IOException("the store is away");
+        forms.Define("intake", IntakeWith("park"));
+        var defined = () => forms.WhenDefinedAsync(Seoul);
+        await defined.Should().ThrowAsync<IOException>();
+
+        await forms.SettleAsync(Seoul, "p1", Owned("Gamma", "park"), null, cancellationToken: Ct);
+        var engine = await forms.EngineAsync(Seoul);
+        engine.Should().NotBeSameAs(running);
+        engine.Settled.Should().Be(41);
+    }
+
     /// <summary>A store whose reads of the records, once <see cref="Slow"/> is set, answer only when it completes —
     /// with the records as they were when asked, as a long choice of thresholds would see them.</summary>
     private sealed class SlowChoice(InMemoryLowlineStore inner) : ILowlineStore
@@ -282,12 +408,24 @@ public sealed class FormsTests
 
         public TaskCompletionSource? SlowAdd { get; set; }
 
+        /// <summary>Completes once a save has reached the store while <see cref="SlowAdd"/> holds it.</summary>
+        public TaskCompletionSource Adding { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>When set, the next read of the records fails with it.</summary>
+        public Exception? FailRead { get; set; }
+
         /// <summary>Completes once a read has taken the records while <see cref="Slow"/> holds it.</summary>
         public TaskCompletionSource Read { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async Task<IReadOnlyList<SettledRecord>> ReadRecordsAsync(
             LowlineScope scope, CancellationToken cancellationToken = default)
         {
+            if (FailRead is { } failure)
+            {
+                FailRead = null;
+                throw failure;
+            }
+
             var records = await inner.ReadRecordsAsync(scope, cancellationToken);
             if (Slow is { } slow)
             {
@@ -303,6 +441,7 @@ public sealed class FormsTests
         {
             if (SlowAdd is { } slow)
             {
+                Adding.TrySetResult();
                 await slow.Task;
             }
 

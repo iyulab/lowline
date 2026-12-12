@@ -6,6 +6,17 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- .NET: a form defined again with `LowlineForms.Define` — its choices changed, say — no longer takes its running engines
+  out at once. Each is built anew in the background from the store, with what it learned and its thresholds, while the
+  running one goes on answering; a save meanwhile waits for the new engine, so a value only the new definition takes is
+  not refused, and a save under way when the form was defined again is learned by it. `WhenDefinedAsync` waits for the
+  new engine to take over, and fails as building it did; the scope's engine is then built from the store on its next
+  use. A form defined twice in a row answers by the later definition.
+- .NET: thresholds chosen in the background by an engine taken out of use are no longer stored over those of the engine
+  that took its place.
+
 ## [0.15.0] - 2026-12-12
 
 ### Added

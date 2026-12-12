@@ -17,6 +17,7 @@ public sealed class LowlineForms : IDisposable
     private readonly LowlineSharing? _sharing;
     private readonly ConcurrentDictionary<string, string> _definitions = new();
     private readonly ConcurrentDictionary<LowlineScope, Lazy<Task<Running>>> _running = new();
+    private readonly ConcurrentDictionary<LowlineScope, Task> _defining = new();
 
     /// <summary>Forms over <paramref name="store"/>; <paramref name="time"/> stamps each save (the system clock when
     /// left out); <paramref name="model"/>, when given, fills forms from what a person wrote; <paramref name="sharing"/>,
@@ -49,8 +50,8 @@ public sealed class LowlineForms : IDisposable
     {
         var model = _model
             ?? throw new InvalidOperationException("Lowline has no model to fill forms with: give one with UseModel.");
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
-        var fields = running.Engine.Describe(values, allowed);
+        var fields = await AnswerAsync(scope, engine => engine.Describe(values, allowed), cancellationToken)
+            .ConfigureAwait(false);
         if (fields.Count == 0 || (string.IsNullOrWhiteSpace(text) && (attachments is null || attachments.Count == 0)))
         {
             return [];
@@ -58,7 +59,8 @@ public sealed class LowlineForms : IDisposable
 
         var request = new LowlineFillRequest(scope.Form, fields, text, values) { Attachments = attachments ?? [] };
         var answered = await model.FillAsync(request, cancellationToken).ConfigureAwait(false);
-        return running.Engine.Fill(values, answered, allowed);
+        return await AnswerAsync(scope, engine => engine.Fill(values, answered, allowed), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Answers, through the host's model, the decided fields of record <paramref name="id"/> the records
@@ -77,39 +79,54 @@ public sealed class LowlineForms : IDisposable
     {
         var model = _model
             ?? throw new InvalidOperationException("Lowline has no model to judge with: give one with UseModel.");
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
-        var asking = running.Engine.Propose(id, values, allowed)
-            .Where(p => p.Abstain == Abstain.NeedsJudgement && p.Asks.Count > 0)
-            .ToList();
+        var (asking, choices) = await AnswerAsync(
+            scope,
+            engine => (
+                engine.Propose(id, values, allowed)
+                    .Where(p => p.Abstain == Abstain.NeedsJudgement && p.Asks.Count > 0)
+                    .ToList(),
+                engine.Describe(values, allowed).ToDictionary(f => f.Name, f => f.Choices)),
+            cancellationToken).ConfigureAwait(false);
         if (asking.Count == 0)
         {
             return [];
         }
 
-        var choices = running.Engine.Describe(values, allowed).ToDictionary(f => f.Name, f => f.Choices);
         var judged = await Task.WhenAll(asking.Select(async asked =>
         {
             var evidence = asked.Asks.Select(pair => KeyValuePair.Create(pair[0], pair[1])).ToList();
             var request = new LowlineJudgeRequest(
                 scope.Form, asked.Field, choices.GetValueOrDefault(asked.Field), evidence, values);
             var ranked = await model.JudgeAsync(request, cancellationToken).ConfigureAwait(false);
-            return running.Engine.Offer(id, values, asked.Field, ranked, allowed) ?? asked;
+            return await AnswerAsync(
+                    scope, engine => engine.Offer(id, values, asked.Field, ranked, allowed) ?? asked, cancellationToken)
+                .ConfigureAwait(false);
         })).ConfigureAwait(false);
         return judged;
     }
 
     /// <summary>Defines form <paramref name="form"/> by its definition (see <see cref="LowlineEngine.Create"/>; its
-    /// <c>name</c> is set to the form's). Redefining a form starts its engines again on their next use.</summary>
+    /// <c>name</c> is set to the form's). A form defined again — its choices changed, say — has each of its running
+    /// engines built anew in the background from the store, with what they learned; meanwhile the engine running answers,
+    /// and a save waits for the new one, which learns every record stored until it takes over.
+    /// <see cref="WhenDefinedAsync"/> waits for that.</summary>
     /// <exception cref="ArgumentException">The definition is not a JSON object, or the engine refuses it — a form that
     /// does not resolve is refused here, not on each request.</exception>
     public void Define(string form, string definitionJson)
     {
-        _definitions[form] = Checked(form, definitionJson);
-        foreach (var scope in _running.Keys.Where(s => s.Form == form).ToList())
+        var definition = Checked(form, definitionJson);
+        _definitions[form] = definition;
+        foreach (var (scope, running) in _running.Where(r => r.Key.Form == form).ToList())
         {
-            Stop(scope);
+            _defining[scope] = Task.Run(() => ReplaceAsync(scope, running, definition));
         }
     }
+
+    /// <summary>Completes when the scope's engine, if being built anew for its form's latest definition, has taken over —
+    /// and fails as building it did; the scope's engine is then built from the store on its next use. Completes at once
+    /// when nothing is being built.</summary>
+    public Task WhenDefinedAsync(LowlineScope scope) =>
+        _defining.TryGetValue(scope, out var defining) ? defining : Task.CompletedTask;
 
     /// <summary>The definition of form <paramref name="form"/>, named for it, once the engine takes it.</summary>
     /// <exception cref="ArgumentException">The definition is not a JSON object, or the engine refuses it.</exception>
@@ -157,8 +174,8 @@ public sealed class LowlineForms : IDisposable
         IReadOnlyDictionary<string, IReadOnlyList<string>>? allowed = null,
         CancellationToken cancellationToken = default)
     {
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
-        return running.Engine.Propose(id, values, allowed);
+        return await AnswerAsync(scope, engine => engine.Propose(id, values, allowed), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>What to show for the one decided field <paramref name="field"/> of record <paramref name="id"/> while
@@ -172,8 +189,9 @@ public sealed class LowlineForms : IDisposable
         IReadOnlyDictionary<string, IReadOnlyList<string>>? allowed = null,
         CancellationToken cancellationToken = default)
     {
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
-        return running.Engine.ProposeField(id, values, field, typed, allowed);
+        return await AnswerAsync(
+                scope, engine => engine.ProposeField(id, values, field, typed, allowed), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Settles and stores record <paramref name="id"/> as saved — see <see cref="LowlineEngine.Settle"/>.
@@ -198,7 +216,7 @@ public sealed class LowlineForms : IDisposable
             await _store.AddRecordAsync(scope, record, cancellationToken).ConfigureAwait(false);
             if (!running.Engine.IsBroken && running.Engine.Stale is not null)
             {
-                running.Retune(() => RetuneAsync(scope, running.Engine));
+                running.Retune(() => RetuneAsync(scope, running));
             }
         }
         finally
@@ -237,8 +255,7 @@ public sealed class LowlineForms : IDisposable
     public async Task<IReadOnlyList<FieldReport>> ReportAsync(
         LowlineScope scope, CancellationToken cancellationToken = default)
     {
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
-        return running.Engine.Report ?? [];
+        return await AnswerAsync(scope, engine => engine.Report ?? [], cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The scope's settled records cut by the ISO week and form version each decision was first settled in,
@@ -248,9 +265,8 @@ public sealed class LowlineForms : IDisposable
     public async Task<LowlineAggregate> AggregateAsync(
         LowlineScope scope, CancellationToken cancellationToken = default)
     {
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
         var records = await _store.ReadRecordsAsync(scope, cancellationToken).ConfigureAwait(false);
-        return running.Engine.Aggregate(records.Select(r => r.Json));
+        return await AnswerAsync(scope, engine => engine.Aggregate(records.Select(r => r.Json)), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The scope's counts as they would be handed on now as <paramref name="source"/> — see
@@ -259,9 +275,8 @@ public sealed class LowlineForms : IDisposable
     public async Task<LowlineSharedCounts> SharedCountsAsync(
         LowlineScope scope, string source, CancellationToken cancellationToken = default)
     {
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
         var records = await _store.ReadRecordsAsync(scope, cancellationToken).ConfigureAwait(false);
-        return running.Engine.Share(records.Select(r => r.Json), source, _time.GetUtcNow());
+        return await AnswerAsync(scope, engine => engine.Share(records.Select(r => r.Json), source, _time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Completes when the scope's counts, if being handed on after a save (<see cref="LowlineSharing"/>), were
@@ -281,9 +296,8 @@ public sealed class LowlineForms : IDisposable
     public async Task<IReadOnlyList<UnkeptPromise>> UnkeptPromisesAsync(
         LowlineScope scope, CancellationToken cancellationToken = default)
     {
-        var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
         var records = await _store.ReadRecordsAsync(scope, cancellationToken).ConfigureAwait(false);
-        return running.Engine.UnkeptPromises(records.Select(r => r.Json));
+        return await AnswerAsync(scope, engine => engine.UnkeptPromises(records.Select(r => r.Json)), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Completes when the scope's thresholds, if being chosen again after a save, are chosen and stored — and
@@ -367,7 +381,7 @@ public sealed class LowlineForms : IDisposable
             running.ShareAgain();
             if (running.Engine.Stale is not null)
             {
-                running.Retune(() => RetuneAsync(scope, running.Engine));
+                running.Retune(() => RetuneAsync(scope, running));
             }
         }
         finally
@@ -412,6 +426,15 @@ public sealed class LowlineForms : IDisposable
     {
         while (true)
         {
+            if (_defining.TryGetValue(scope, out var defining) && !defining.IsCompleted)
+            {
+                // A value only the new definition takes is refused by the engine running.
+                await ((Task)defining).ContinueWith(
+                    _ => { }, cancellationToken, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default)
+                    .ConfigureAwait(false);
+                continue;
+            }
+
             var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
             await running.Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
             if (!running.Engine.IsBroken && !running.IsStopped)
@@ -447,7 +470,12 @@ public sealed class LowlineForms : IDisposable
     internal async Task<LowlineEngine> EngineAsync(LowlineScope scope) =>
         (await StartAsync(scope, CancellationToken.None).ConfigureAwait(false)).Engine;
 
-    private async Task<Running> Begin(LowlineScope scope, string definition)
+    private async Task<Running> Begin(LowlineScope scope, string definition) =>
+        (await BuildAsync(scope, definition).ConfigureAwait(false)).Running;
+
+    /// <summary>An engine of <paramref name="definition"/> started from the store, with the records it learned.</summary>
+    private async Task<(Running Running, IReadOnlyList<SettledRecord> Learned)> BuildAsync(
+        LowlineScope scope, string definition)
     {
         var engine = LowlineEngine.Create(definition);
         try
@@ -463,7 +491,7 @@ public sealed class LowlineForms : IDisposable
                 await _store.WriteTuningAsync(scope, tuning, CancellationToken.None).ConfigureAwait(false);
             }
 
-            return new Running(engine);
+            return (new Running(engine), records);
         }
         catch
         {
@@ -472,12 +500,119 @@ public sealed class LowlineForms : IDisposable
         }
     }
 
-    private async Task RetuneAsync(LowlineScope scope, LowlineEngine engine)
+    /// <summary>Builds the scope's engine anew for <paramref name="definition"/> while <paramref name="current"/> answers,
+    /// then — between saves — has it learn what was stored or forgotten meanwhile and puts it in its place. One built for
+    /// a definition no longer the latest is dropped: the build for the latest takes over. One that cannot be built takes
+    /// the scope's engine out, to be built from the store on its next use.</summary>
+    private async Task ReplaceAsync(LowlineScope scope, Lazy<Task<Running>> current, string definition)
+    {
+        Running old;
+        try
+        {
+            old = await current.Value.ConfigureAwait(false);
+        }
+        catch
+        {
+            // It never started; the next use starts with the latest definition.
+            _running.TryRemove(KeyValuePair.Create(scope, current));
+            return;
+        }
+
+        (Running Running, IReadOnlyList<SettledRecord> Learned) built;
+        try
+        {
+            built = await BuildAsync(scope, definition).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (Latest(scope, definition))
+            {
+                await DiscardAsync(scope, current, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+
+        var next = built.Running;
+        var placed = false;
+        await old.Saving.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!Latest(scope, definition) || old.IsStopped)
+            {
+                return;
+            }
+
+            var stored = await _store.ReadRecordsAsync(scope).ConfigureAwait(false);
+            var learned = built.Learned.ToHashSet();
+            var added = stored.Where(r => !learned.Contains(r)).ToList();
+            if (added.Count > 0)
+            {
+                next.Engine.Learn(added.Select(r => r.Json));
+            }
+
+            var kept = stored.Select(r => r.Id).ToHashSet();
+            var gone = built.Learned.Select(r => r.Id).Where(id => !kept.Contains(id)).Distinct().ToList();
+            if (gone.Count > 0)
+            {
+                next.Engine.Forget(gone);
+            }
+
+            var lazy = new Lazy<Task<Running>>(Task.FromResult(next));
+            placed = _running.TryUpdate(scope, lazy, current);
+            if (!placed)
+            {
+                return;
+            }
+
+            old.Dispose();
+            if (next.Engine.Stale is not null)
+            {
+                next.Retune(() => RetuneAsync(scope, next));
+            }
+        }
+        finally
+        {
+            old.Saving.Release();
+            if (!placed)
+            {
+                next.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Whether <paramref name="definition"/> is still the latest of the scope's form.</summary>
+    private bool Latest(LowlineScope scope, string definition) =>
+        _definitions.TryGetValue(scope.Form, out var latest) && ReferenceEquals(latest, definition);
+
+    /// <summary>What <paramref name="answer"/> gives from the scope's engine — asked again of the one that took over
+    /// when the engine was taken out of use while answering.</summary>
+    private async Task<T> AnswerAsync<T>(
+        LowlineScope scope, Func<LowlineEngine, T> answer, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var running = await StartAsync(scope, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return answer(running.Engine);
+            }
+            catch (ObjectDisposedException) when (running.IsStopped)
+            {
+            }
+        }
+    }
+
+    private async Task RetuneAsync(LowlineScope scope, Running running)
     {
         var records = await _store.ReadRecordsAsync(scope).ConfigureAwait(false);
-        var tuning = engine.Choose(records.Select(r => r.Json));
-        engine.Restore(tuning);
-        await _store.WriteTuningAsync(scope, tuning).ConfigureAwait(false);
+        var tuning = running.Engine.Choose(records.Select(r => r.Json));
+        running.Engine.Restore(tuning);
+        if (!running.IsStopped)
+        {
+            // An engine taken out of use — its form defined again — does not store over the one that took over.
+            await _store.WriteTuningAsync(scope, tuning).ConfigureAwait(false);
+        }
     }
 
     private void Stop(LowlineScope scope)
