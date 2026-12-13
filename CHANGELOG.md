@@ -12,7 +12,7 @@ All notable changes to this project are written here. The format follows
   values (`coarse`) and — experimental — the weeks by whose end a field's suggestions had stopped keeping their promise, with
   how many of its last hundred were right (`unkept`), against the precision the suggestions are held to
   (`target_precision`). Fields are numbers, as before; no value, text or name is in it. Where
-  someone agreed to the counts of 0.15.0 being handed on, tell them of these two. .NET `LowlineSharedCounts.Coarse` and
+  someone agreed to the counts of 0.14.0 being handed on, tell them of these two. .NET `LowlineSharedCounts.Coarse` and
   `Unkept` (`SharedUnkept`) and `TargetPrecision`; Rust `gil::SharedUnkept`.
 - .NET `LowlineForms` gives a form priors: `Define(form, definition, priors)` and `LowlineOptions.Form(name, definition,
   priors)` take thresholds measured elsewhere (`LowlineEngine.Prior`), which every engine of the form puts back as it
