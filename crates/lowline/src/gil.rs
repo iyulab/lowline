@@ -1091,7 +1091,7 @@ fn basis(candidate: &gil::decider::Candidate) -> Vec<Basis> {
         .evidence
         .iter()
         .map(|evidence| match evidence {
-            gil::decider::Evidence::Key(key) => Basis::Value {
+            gil::decider::Evidence::Key { key, .. } => Basis::Value {
                 field: key.attribute.clone(),
                 value: key.value.clone(),
             },
@@ -1423,10 +1423,13 @@ mod tests {
             value: value.into(),
             score: 0.9,
             source: gil::decider::Source::KeyMemory,
-            evidence: Some(gil::decider::Evidence::Key(gil::key_memory::Key {
-                attribute: "customer".into(),
-                value: "Acme".into(),
-            })),
+            evidence: Some(gil::decider::Evidence::Key {
+                key: gil::key_memory::Key {
+                    attribute: "customer".into(),
+                    value: "Acme".into(),
+                },
+                record: None,
+            }),
             trusted,
         }
     }
