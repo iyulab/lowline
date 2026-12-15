@@ -1,7 +1,12 @@
 import { Draft, isEmpty, type Suggestion, type Values } from './draft.js'
 
-/** What a suggestion rests on: another field's value it was settled under, or a settled record like this one. */
-export type Basis = { kind: 'value'; field: string; value: string } | { kind: 'record'; id: string; similarity: number }
+/**
+ * What a suggestion rests on: another field's value it was settled under — `record` is the settled record that settled
+ * it there last, where one did — or a settled record like this one.
+ */
+export type Basis =
+  | { kind: 'value'; field: string; value: string; record?: string | null }
+  | { kind: 'record'; id: string; similarity: number }
 
 /** Why a decided field is shown no suggestion. */
 export type Abstain =

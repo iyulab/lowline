@@ -20,6 +20,12 @@ All notable changes to this project are written here. The format follows
   refused as the form is defined — `LowlinePriorRefusedException` (an `ArgumentException`) with the `PriorRefusal` —
   and nothing is defined.
 
+- A suggestion that rests on another field's value names the settled record that settled it there last, so a host can open
+  that record or show what else was settled in it: `record` beside `field` and `value` in a proposal's `basis` — Rust
+  `Basis::Value { record }`, .NET `Basis.Record`, the web package's `Basis`. It is left out for a class of values, and
+  never the record asked about. Whether the person may see that record is the host's to check. Rust: a pattern on
+  `Basis::Value` that names every field takes `..` or `record`.
+
 ### Changed
 
 - Rust: takes `iyulab-gil` 0.17. The settlement kinds `gil::COUNTED`, `gil::SETTLED` and `Counting::kinds` hand out are

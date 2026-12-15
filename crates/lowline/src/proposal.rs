@@ -31,7 +31,18 @@ pub enum Layer {
 )]
 pub enum Basis {
     /// Another field's value under which the suggested value was settled before.
-    Value { field: String, value: String },
+    Value {
+        field: String,
+        value: String,
+        /// The settled record that settled the suggested value under it last, for a host to open or to read what else
+        /// was settled there; never the record asked about. `None` for a class of values. Whether the person may see
+        /// that record is the host's to check.
+        #[cfg_attr(
+            feature = "serde",
+            serde(default, skip_serializing_if = "Option::is_none")
+        )]
+        record: Option<String>,
+    },
     /// A settled record the suggestion came from, and how alike the two are, from 0 to 1.
     Record { id: String, similarity: f64 },
 }
@@ -210,6 +221,13 @@ mod tests {
                 Basis::Value {
                     field: "customer".into(),
                     value: "Acme".into(),
+                    record: Some("r-9".into()),
+                },
+                // A class of values names no record; the field is left out, as before there was one.
+                Basis::Value {
+                    field: "customer".into(),
+                    value: "Acme".into(),
+                    record: None,
                 },
                 Basis::Record {
                     id: "r-7".into(),
@@ -227,6 +245,7 @@ mod tests {
                 "prefill": true,
                 "layer": "key",
                 "basis": [
+                    { "kind": "value", "field": "customer", "value": "Acme", "record": "r-9" },
                     { "kind": "value", "field": "customer", "value": "Acme" },
                     { "kind": "record", "id": "r-7", "similarity": 0.5 }
                 ],

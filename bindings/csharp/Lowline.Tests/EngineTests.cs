@@ -261,7 +261,8 @@ public sealed class EngineTests
         shown[0].Layer.Should().Be(Layer.Key);
         shown[0].Promise.Should().Be(report.Key.Promise, "the promise of the key threshold the answer was held to");
         // The key layer keeps values as it compares them — folded to lower case.
-        shown[0].Basis.Should().Contain(new Basis("value", "customer", "beta"));
+        // The last record that settled lee under beta is named.
+        shown[0].Basis.Should().Contain(new Basis("value", "customer", "beta", Record: "r39"));
 
         var kimOnly = engine.Propose(
             "new",
