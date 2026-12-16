@@ -28,6 +28,7 @@ All notable changes to this project are written here. The format follows
 
 ### Changed
 
+- The web package takes `@formdown/ui` 0.31.
 - Rust: takes `iyulab-gil` 0.17. The settlement kinds `gil::COUNTED`, `gil::SETTLED` and `Counting::kinds` hand out are
   Gil's `SettlementKind`, which now has a kind `Picked` and is `#[non_exhaustive]`: a `match` on one needs a `_` arm.
   The C ABI, .NET and the web package are called as before.
