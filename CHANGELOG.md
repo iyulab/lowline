@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-16
+
 ### Added
 
 - What a host hands on about how its suggestions went (`ShareCounts`) also says which fields' suggestions can be a class of
