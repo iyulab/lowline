@@ -6,8 +6,20 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A suggestion that rests on another field's value names the settled record that settled it there last, so a host can open
+  that record or show what else was settled in it: `record` beside `field` and `value` in a proposal's `basis` — Rust
+  `Basis::Value { record }`, .NET `Basis.Record`, the web package's `Basis`. It is left out for a class of values, and
+  never the record asked about. Whether the person may see that record is the host's to check. Rust: a pattern on
+  `Basis::Value` that names every field takes `..` or `record`.
+
 ### Changed
 
+- Rust: takes `iyulab-gil` 0.17. The settlement kinds `gil::COUNTED`, `gil::SETTLED` and `Counting::kinds` hand out are
+  Gil's `SettlementKind`, which now has a kind `Picked` and is `#[non_exhaustive]`: a `match` on one needs a `_` arm.
+  The C ABI, .NET and the web package are called as before.
+- The web package takes `@formdown/ui` 0.31.
 - The README says what met the target: the share of replayed answers that were right, not the suggestion in view.
 
 ## [0.16.0] - 2026-12-16
@@ -26,18 +38,8 @@ All notable changes to this project are written here. The format follows
   refused as the form is defined — `LowlinePriorRefusedException` (an `ArgumentException`) with the `PriorRefusal` —
   and nothing is defined.
 
-- A suggestion that rests on another field's value names the settled record that settled it there last, so a host can open
-  that record or show what else was settled in it: `record` beside `field` and `value` in a proposal's `basis` — Rust
-  `Basis::Value { record }`, .NET `Basis.Record`, the web package's `Basis`. It is left out for a class of values, and
-  never the record asked about. Whether the person may see that record is the host's to check. Rust: a pattern on
-  `Basis::Value` that names every field takes `..` or `record`.
-
 ### Changed
 
-- The web package takes `@formdown/ui` 0.31.
-- Rust: takes `iyulab-gil` 0.17. The settlement kinds `gil::COUNTED`, `gil::SETTLED` and `Counting::kinds` hand out are
-  Gil's `SettlementKind`, which now has a kind `Picked` and is `#[non_exhaustive]`: a `match` on one needs a `_` arm.
-  The C ABI, .NET and the web package are called as before.
 - Rust: `gil::share` takes the target precision last. `Engine::share`, the C ABI and .NET are called as before.
 - .NET: a form defined again with `LowlineForms.Define` — its choices changed, say — no longer takes its running engines
   out at once. Each is built anew in the background from the store, with what it learned and its thresholds, while the
