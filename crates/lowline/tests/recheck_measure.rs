@@ -26,6 +26,10 @@ impl Rolls {
 /// the field shows its answer: taken as it is — or, drawn at `rate`, checked with the answer held back. Thresholds
 /// are chosen again every ten records, as the product does. Answers the record count at which the owner field first
 /// has a threshold, if it gets one within `limit`.
+///
+/// The usual owner is in view from the first record on, with no threshold standing — so this is how long a field whose
+/// suggestions people were taking needs to stand again, not how long a new field waits: a new field is shown nothing
+/// until its threshold stands, and the values written meanwhile count.
 fn records_until_a_threshold(rate: f64, limit: usize, seed: u64) -> Option<usize> {
     let form = Form {
         fields: vec![

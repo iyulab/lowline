@@ -79,7 +79,9 @@ Suggestions start once the records can back them. The engine replays the confirm
 field, the threshold at which its answers have been right at least 80% of the time, over ten answers or more (thirty
 for the similar records layer); until a field reaches that, it is shown nothing, with the reason. `report` says how
 close each field has come. A suggestion's `promise` is the precision its threshold's replay expects of the next
-answers — a figure to read, not a level of confidence: every suggestion shown has already met the target.
+answers — a figure to read, not a level of confidence. What met the target is the share of the replayed answers that
+were right, not the suggestion in view: resting on as few as ten answers, a field whose answers are right less often
+than the target can reach it by chance, and fall back as more records are settled.
 
 One answer in twenty is held back to check it (the element's `rate`): the field shows no suggestion, the person types
 the value, and the value counts toward the field's precision as one written with nothing in view. Without such checks,

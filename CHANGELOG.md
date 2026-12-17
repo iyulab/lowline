@@ -6,6 +6,10 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The README says what met the target: the share of replayed answers that were right, not the suggestion in view.
+
 ## [0.16.0] - 2026-12-16
 
 ### Added
