@@ -812,7 +812,8 @@ pub fn tune(
         promises.push((name, layers));
     }
 
-    let mut tuning = gil::tuning::Tuning::capture(schema, ordered.len(), &tune.asked(), tune.rule);
+    let settled = gil::tuning::Settled::count(schema, &ordered, &tune.asked());
+    let mut tuning = gil::tuning::Tuning::capture(schema, settled, &tune.asked(), tune.rule);
     for (name, layers) in &promises {
         tuning.promise(name, layers);
     }
@@ -1416,6 +1417,7 @@ mod tests {
             coarse: None,
             policy: gil::schema::AttributePolicy::Suggest,
             needs_external: None,
+            caught: false,
         }
     }
 
