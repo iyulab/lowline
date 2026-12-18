@@ -1091,9 +1091,10 @@ fn basis(candidate: &gil::decider::Candidate) -> Vec<Basis> {
         .evidence
         .iter()
         .map(|evidence| match evidence {
-            gil::decider::Evidence::Key(key) => Basis::Value {
+            gil::decider::Evidence::Key { key, record } => Basis::Value {
                 field: key.attribute.clone(),
                 value: key.value.clone(),
+                record: record.clone(),
             },
             gil::decider::Evidence::Record { id, similarity } => Basis::Record {
                 id: id.clone(),
@@ -1423,10 +1424,13 @@ mod tests {
             value: value.into(),
             score: 0.9,
             source: gil::decider::Source::KeyMemory,
-            evidence: Some(gil::decider::Evidence::Key(gil::key_memory::Key {
-                attribute: "customer".into(),
-                value: "Acme".into(),
-            })),
+            evidence: Some(gil::decider::Evidence::Key {
+                key: gil::key_memory::Key {
+                    attribute: "customer".into(),
+                    value: "Acme".into(),
+                },
+                record: Some("r-9".into()),
+            }),
             trusted,
         }
     }
@@ -1447,7 +1451,8 @@ mod tests {
             shown.basis,
             [Basis::Value {
                 field: "customer".into(),
-                value: "Acme".into()
+                value: "Acme".into(),
+                record: Some("r-9".into())
             }]
         );
         assert_eq!(shown.abstain, None);

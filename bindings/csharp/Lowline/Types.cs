@@ -233,13 +233,17 @@ public sealed record JudgedValue(
     [property: JsonPropertyName("trusted")] bool Trusted);
 
 /// <summary>What a suggestion rests on: another field's value it was settled under (<see cref="Kind"/> <c>value</c>),
-/// or a settled record like this one and how alike, from 0 to 1 (<c>record</c>).</summary>
+/// or a settled record like this one and how alike, from 0 to 1 (<c>record</c>). For a <c>value</c>,
+/// <see cref="Record"/> is the settled record that settled the suggested value under it last — never the record asked
+/// about, and null for a class of values. Whether the person may see a record named here is the host's to check.
+/// </summary>
 public sealed record Basis(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("field")] string? Field = null,
     [property: JsonPropertyName("value")] string? Value = null,
     [property: JsonPropertyName("id")] string? Id = null,
-    [property: JsonPropertyName("similarity")] double? Similarity = null);
+    [property: JsonPropertyName("similarity")] double? Similarity = null,
+    [property: JsonPropertyName("record")] string? Record = null);
 
 /// <summary>What to show for one decided field: the suggestion and what it rests on, or why there is none.</summary>
 public sealed record Proposal
