@@ -152,7 +152,8 @@ impl Engine {
     }
 
     /// What the learned records count toward a choice, by Gil's rule: the records, and each decided field's settlements
-    /// that teach.
+    /// that teach — counted as Gil is asked ([`Tune::asked`]): a field counted otherwise once its checks gather
+    /// ([`super::Counting::SettledUntilChecked`]) is counted here as before them, at the choice and now alike.
     fn counted(&self) -> gil::tuning::Settled {
         let mut sum = gil::tuning::Settled::count(
             &self.base,

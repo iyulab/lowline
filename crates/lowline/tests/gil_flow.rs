@@ -173,6 +173,19 @@ fn thresholds_are_chosen_on_the_records_and_chosen_again_when_they_grow() {
 
 #[test]
 fn a_field_whose_own_settlements_moved_by_a_tenth_is_chosen_again() {
+    for counting in [
+        engine::Counting::Unprompted,
+        engine::Counting::Settled,
+        engine::Counting::SettledUntilChecked { checks: 20 },
+    ] {
+        a_field_moved_by_a_tenth(engine::Tune {
+            counting,
+            ..engine::Tune::default()
+        });
+    }
+}
+
+fn a_field_moved_by_a_tenth(tune: engine::Tune) {
     let form = Form {
         fields: vec![
             Field::new("customer", FieldKind::Text),
@@ -180,10 +193,10 @@ fn a_field_whose_own_settlements_moved_by_a_tenth_is_chosen_again() {
         ],
     };
     let fields = form.resolve(Inference::ClosedChoices).unwrap();
-    let mut intake = Engine::new("intake", fields, engine::Tune::default()).unwrap();
+    let mut intake = Engine::new("intake", fields, tune).unwrap();
     let records = alternating(&intake, 40);
     intake.tune(&records);
-    assert_eq!(intake.stale(), None);
+    assert_eq!(intake.stale(), None, "{tune:?}");
 
     // The same records handed over again with the owner filled by the application — its meaning changed, so the older
     // values are kept but teach nothing. As many records as before; none of the owner's settlements count now.
