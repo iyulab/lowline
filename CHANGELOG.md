@@ -26,8 +26,13 @@ All notable changes to this project are written here. The format follows
   `AttributeSettled` as `Settled`. The settlement kinds `gil::COUNTED`, `gil::SETTLED` and `Counting::kinds` hand out are
   Gil's `SettlementKind`, which now has a kind `Picked` and is `#[non_exhaustive]`: a `match` on one needs a `_` arm.
   The C ABI, .NET and the web package are called as before.
-- A tuning this engine stores names each field's settlements, which an engine before this one refuses: before going
-  back to one, drop the stored tuning and choose again.
+- A tuning this engine stores names each field's settlements, which an engine before this one refuses — every start from
+  that store then fails, with .NET `LowlineForms` every proposal as well. So while hosts on both versions share one store,
+  the older ones do not suggest; and before going back to an older version, drop the stored tuning and choose again.
+- A stored tuning in a shape the engine does not read, because another version of it wrote it, leaves the engine untuned,
+  so its thresholds are chosen again; it was a refused input. From this version on, hosts on two versions can share one
+  store, and going back needs nothing dropped, at the cost of choosing again at a start after the other version stored
+  its own. Text that is no tuning is refused as before (C ABI `lowline_engine_restore`, .NET `LowlineEngine.Restore`).
 - The web package takes `@formdown/ui` 0.31.
 - The README says what met the target: the share of replayed answers that were right, not the suggestion in view.
 

@@ -236,6 +236,26 @@ fn json<T: for<'de> Deserialize<'de>>(text: &str, what: &str) -> Result<T, Failu
     serde_json::from_str(text).map_err(|e| input(format!("{what} does not read: {e}")))
 }
 
+/// The tuning a host stored: none for empty text, and none for one another version of the engine stored in a shape this
+/// one does not read — before the replays were kept with it, or with something added since — which is chosen again, as
+/// one never chosen. Two versions can share one store while a host is upgraded, or after it goes back to the older one.
+fn stored_tuning(text: &str) -> Result<Option<Tuned>, Failure> {
+    if text.trim().is_empty() || serde_json::from_str::<Tuning>(text).is_ok() {
+        return Ok(None);
+    }
+    match json::<Tuned>(text, "tuning") {
+        Ok(tuned) => Ok(Some(tuned)),
+        Err(refused) => {
+            let stored = serde_json::from_str::<serde_json::Value>(text).unwrap_or_default();
+            if stored["tuning"].is_object() {
+                Ok(None)
+            } else {
+                Err(refused)
+            }
+        }
+    }
+}
+
 fn written(value: &impl serde::Serialize) -> String {
     serde_json::to_string(value).expect("the engine's types serialize")
 }
@@ -404,8 +424,9 @@ pub unsafe extern "C" fn lowline_engine_forget(engine: *mut LowlineEngine, ids: 
 
 /// Puts back a tuning the host stored — what [`lowline_engine_tune`] handed back: Gil's tuning and how each field's
 /// replays went, as JSON — setting its thresholds on the engine's schema. Empty text leaves the engine untuned, and so
-/// does a tuning stored by an engine before 0.2 (Gil's tuning alone), which is then chosen again. Restore it after learning the stored records, so that whether it still stands is
-/// judged on them.
+/// does a tuning another version of the engine stored in a shape this one does not read: it is then stale as
+/// `"untuned"`, to be chosen again. Text that is no tuning at all is refused ([`LOWLINE_INVALID_INPUT`]). Restore it
+/// after learning the stored records, so that whether it still stands is judged on them.
 ///
 /// # Safety
 /// `engine` is a live handle used by nothing else during the call; `tuning` is valid for the call.
@@ -418,15 +439,7 @@ pub unsafe extern "C" fn lowline_engine_restore(
     unsafe {
         changing(engine, |engine| {
             let tuning = text(tuning, "tuning")?;
-            let tuned: Option<Tuned> = if tuning.trim().is_empty() {
-                None
-            } else if serde_json::from_str::<Tuning>(tuning).is_ok() {
-                // A tuning stored before the replays were kept with it: chosen again, as one never chosen.
-                None
-            } else {
-                Some(json(tuning, "tuning")?)
-            };
-            engine.restore(tuned);
+            engine.restore(stored_tuning(tuning)?);
             Ok(())
         })
     }

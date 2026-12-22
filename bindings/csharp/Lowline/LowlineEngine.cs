@@ -79,8 +79,11 @@ public sealed unsafe class LowlineEngine : IDisposable
         }
     }
 
-    /// <summary>Puts back a tuning the host stored; <c>null</c> leaves the engine untuned. Restore it after learning the
-    /// stored records, so that whether it still stands is judged on them.</summary>
+    /// <summary>Puts back a tuning the host stored; <c>null</c> leaves the engine untuned, and so does a tuning another
+    /// version of the engine stored in a shape this one does not read — <see cref="Stale"/> is then <c>untuned</c>, and
+    /// it is chosen again. Restore it after learning the stored records, so that whether it still stands is judged on
+    /// them.</summary>
+    /// <exception cref="ArgumentException">The text is no tuning at all.</exception>
     public void Restore(string? tuning)
     {
         var text = new Utf8(tuning);
