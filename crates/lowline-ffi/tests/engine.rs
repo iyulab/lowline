@@ -168,6 +168,25 @@ fn a_host_round_through_the_abi() {
     ok(unsafe { lowline_engine_restore(older, s(&tuning["tuning"].to_string())) });
     ok(unsafe { lowline_engine_stale(older, &mut len) });
     assert_eq!(result(len), json!("untuned"));
+
+    // So is one a later engine stored with something this one does not know, put back over one that stands.
+    let mut later = tuning.clone();
+    later["tuning"]["added_later"] = json!({ "a": 1 });
+    ok(unsafe { lowline_engine_restore(older, s(&tuning.to_string())) });
+    ok(unsafe { lowline_engine_stale(older, &mut len) });
+    assert_eq!(result(len), Value::Null);
+    ok(unsafe { lowline_engine_restore(older, s(&later.to_string())) });
+    ok(unsafe { lowline_engine_stale(older, &mut len) });
+    assert_eq!(result(len), json!("untuned"));
+    // Text that is no tuning is the host's mistake, and is refused.
+    for wrong in ["{", "[]", "1", r#"{"records":[]}"#] {
+        assert_eq!(
+            unsafe { lowline_engine_restore(older, s(wrong)) },
+            LOWLINE_INVALID_INPUT,
+            "{wrong}"
+        );
+        assert!(last_error().starts_with("tuning does not read"));
+    }
     unsafe { lowline_engine_free(older) };
 
     // A record being written: the owner is suggested, and the host may put it in.

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
 
 namespace Lowline.Tests;
@@ -233,6 +234,27 @@ public sealed class FormsTests
             EngineTests.Shown("owner", "lee"),
             cancellationToken: Ct);
         (await store.ReadRecordsAsync(Seoul, Ct)).Should().HaveCount(41).And.Contain(saved);
+    }
+
+    [Fact]
+    public async Task A_tuning_another_version_stored_in_a_shape_not_read_here_is_chosen_again()
+    {
+        var store = await StoreWith(Seoul, EngineTests.Alternating(40));
+        using (var first = new LowlineForms(store))
+        {
+            first.Define("intake", EngineTests.Intake);
+            await first.ProposeAsync(Seoul, "new", Customer("Beta"), cancellationToken: Ct);
+        }
+
+        var stored = JsonNode.Parse((await store.ReadTuningAsync(Seoul, Ct))!)!;
+        stored["tuning"]!["added_later"] = 1;
+        await store.WriteTuningAsync(Seoul, stored.ToJsonString(), Ct);
+
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        var shown = await forms.ProposeAsync(Seoul, "new", Customer("Beta"), cancellationToken: Ct);
+        shown[0].Suggestion!.Value.Should().Be("lee");
+        (await store.ReadTuningAsync(Seoul, Ct)).Should().NotContain("added_later", "the thresholds chosen again are stored");
     }
 
     [Fact]
