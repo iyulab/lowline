@@ -1,5 +1,6 @@
 //! One form's suggestions over the records settled for it, as a host keeps them between calls.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use gil::decider::{Decider, ExternalCandidate};
@@ -8,6 +9,7 @@ use gil::lexical_memory::LexicalMemory;
 use gil::schema::{AttributePolicy, AttributeRole, Record, Schema};
 use gil::tuning::Tuning;
 
+use super::revisions::Revisions;
 use super::{
     FieldReport, Prior, PriorPromises, PriorRefused, Refused, RefusedReason, Tune, Tuned, annotate,
     proposal, record, schema, tune,
@@ -71,6 +73,7 @@ pub struct Engine {
     /// so that a record learned again or forgotten moves the counts [`Engine::stale`] judges without the records.
     learned: BTreeMap<String, gil::tuning::Settled>,
     form_version: Option<String>,
+    revisions: Revisions,
 }
 
 /// Why an engine's thresholds should be chosen again ([`Engine::stale`]).
@@ -83,7 +86,8 @@ pub enum Stale {
     /// The tuning no longer stands, for the reason Gil gives.
     Tuning(gil::tuning::Stale),
     /// The tuning was chosen under other settings than the engine's ([`Tune`]) where Gil does not look — this crate's
-    /// own settings, or the checks a field is counted differently after — or by a release that did not keep them.
+    /// own settings, or the checks a field is counted differently after — or by a release that did not keep them; or under
+    /// other revisions of the code lists ([`Engine::with_revisions`]).
     Tune,
 }
 
@@ -104,6 +108,7 @@ impl Engine {
             reports: None,
             learned: BTreeMap::new(),
             form_version: None,
+            revisions: Revisions::default(),
         })
     }
 
@@ -132,10 +137,59 @@ impl Engine {
     /// The version of the form's code lists the records it settles are written under: it changes when a value comes to
     /// mean something else (a code renumbered, merged or split), not when only a label or the layout changes. A record
     /// settled by [`Engine::settle`] carries it, so a replay can tell the stretches apart. None by default.
+    ///
+    /// Naming a version changes no suggestion: what was settled under the earlier one goes on teaching as it did, until
+    /// [`Engine::with_revisions`] says what changed.
     #[must_use]
     pub fn with_form_version(mut self, version: impl Into<String>) -> Self {
         self.form_version = Some(version.into());
         self
+    }
+
+    /// Says what changed between the editions of the form's code lists, so that records settled before a change teach by
+    /// today's codes ([`Revisions`]): their codes are learned as what they became, or left out of the field where they
+    /// became no single code. Give it before any record is learned.
+    ///
+    /// It is read wherever records teach or are judged — [`Engine::learn`], [`Engine::tune`], [`Engine::choose`] and
+    /// [`Engine::unkept`], with the weeks of it [`Engine::share`] tells — and for any field of the form, as a decided
+    /// value and as a clue for another field. What people did is counted as it was done: [`Engine::usage`] and
+    /// [`Engine::aggregate`] read the records as written, and a suggestion taken or changed under an earlier edition stays
+    /// taken or changed. A tuning chosen under other revisions is stale ([`Stale::Tune`]).
+    ///
+    /// # Errors
+    /// A sentence saying what is wrong with the revisions: an edition listed twice, a change at an edition not listed or
+    /// at the first, a field revised twice at one edition or not on the form, or — when changes are given — the engine's
+    /// own form version not among the editions, whose records would later be passed by.
+    ///
+    /// # Panics
+    /// When records were learned already: they were learned without it.
+    pub fn with_revisions(mut self, revisions: Revisions) -> Result<Self, String> {
+        assert!(
+            self.learned.is_empty(),
+            "revisions are given before any record is learned"
+        );
+        revisions.check(|field| self.fields.iter().any(|f| f.field.name == field))?;
+        if let Some(version) = &self.form_version
+            && !revisions.changes.is_empty()
+            && revisions.place(Some(version)).is_none()
+        {
+            return Err(format!(
+                "the form version '{version}' is not among the editions of its revisions"
+            ));
+        }
+        self.revisions = revisions;
+        Ok(self)
+    }
+
+    /// `records` by today's codes.
+    fn revised<'a>(&self, records: &'a [Record]) -> Cow<'a, [Record]> {
+        if self.revisions.changes.is_empty() {
+            return Cow::Borrowed(records);
+        }
+        let revised = records
+            .iter()
+            .map(|r| self.revisions.revise(r).into_owned());
+        Cow::Owned(revised.collect())
     }
 
     /// The version of the form's code lists, when the host gave one.
@@ -180,6 +234,8 @@ impl Engine {
     /// other in `sets` (Gil's `Schema::check_placement`). [`Engine::record`] and [`Engine::settle`] make none; records
     /// from anywhere else are checked first.
     pub fn learn(&mut self, records: &[Record]) {
+        let revised = self.revised(records);
+        let records = revised.as_ref();
         let learned: Vec<_> = records
             .iter()
             .map(|r| super::without_blanks(&self.schema, r))
@@ -189,16 +245,10 @@ impl Engine {
             let counted = gil::tuning::Settled::count(&self.base, [record.as_ref()], &asked);
             self.learned.insert(record.id.clone(), counted);
         }
-        if learned
-            .iter()
-            .all(|r| matches!(r, std::borrow::Cow::Borrowed(_)))
-        {
+        if learned.iter().all(|r| matches!(r, Cow::Borrowed(_))) {
             self.decider.rebuild(&self.schema, records);
         } else {
-            let owned: Vec<Record> = learned
-                .into_iter()
-                .map(std::borrow::Cow::into_owned)
-                .collect();
+            let owned: Vec<Record> = learned.into_iter().map(Cow::into_owned).collect();
             self.decider.rebuild(&self.schema, &owned);
         }
     }
@@ -386,7 +436,8 @@ impl Engine {
         ) {
             return Some(Stale::Tuning(stale));
         }
-        (tuned.tune != Some(self.tune)).then_some(Stale::Tune)
+        (tuned.tune != Some(self.tune) || tuned.revisions != self.revisions.mark())
+            .then_some(Stale::Tune)
     }
 
     /// Chooses the decided fields' thresholds again on the settled `records` — all of them, as the host stores them —
@@ -405,7 +456,14 @@ impl Engine {
     /// on.
     pub fn choose(&self, records: &[Record]) -> Tuned {
         let mut schema = self.base.clone();
-        tune(&mut schema, &self.fields, records, &self.tune)
+        let mut tuned = tune(
+            &mut schema,
+            &self.fields,
+            &self.revised(records),
+            &self.tune,
+        );
+        tuned.revisions = self.revisions.mark();
+        tuned
     }
 
     /// What the answers came to on `records`, counted without content, by decided field: how often an answer was
@@ -426,7 +484,14 @@ impl Engine {
     /// The counts of the settled `records` for the weeks over by `now`, to hand on as `source` ([`super::share`]): the
     /// aggregate with the fields and form versions as numbers, and the weeks [`Engine::unkept`] would have spoken in. The engine sends nothing anywhere; nothing about it changes.
     pub fn share(&self, records: &[Record], source: &str, now: i64) -> super::SharedCounts {
-        super::share(&self.base, records, source, now, self.tune.target_precision)
+        super::shared::share_revised(
+            &self.base,
+            records,
+            &self.revisions,
+            source,
+            now,
+            self.tune.target_precision,
+        )
     }
 
     /// Experimental. The decided fields whose suggestions stopped keeping their promise on the settled `records` — all of
@@ -438,10 +503,14 @@ impl Engine {
     /// It is what a change of meaning nobody named looks like from the records: a code list was revised, the memory goes on
     /// answering with the old meaning, and people keep changing what it suggests. A run of unusual records can look the
     /// same, so it is a reason to look at the field, not a verdict. It is not a reason to choose the thresholds again
-    /// ([`Engine::stale`] does not say it): that does not mend a changed meaning. Forgetting the records settled under the
-    /// old meaning ([`Engine::forget`]) does. Nothing about the engine changes, and its suggestions go on as before.
+    /// ([`Engine::stale`] does not say it): that does not mend a changed meaning. Saying what changed
+    /// ([`Engine::with_revisions`]) does, or forgetting the records settled under the old meaning ([`Engine::forget`]). Nothing about the engine changes, and its suggestions go on as before.
     pub fn unkept(&self, records: &[Record]) -> Vec<super::Unkept> {
-        super::unkept::unkept(&self.base, records, self.tune.target_precision)
+        super::unkept::unkept(
+            &self.base,
+            &self.revised(records),
+            self.tune.target_precision,
+        )
     }
 
     /// What to show for each decided field of the record `id` that is still open, given its `values` so far — in the

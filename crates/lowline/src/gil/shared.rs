@@ -7,6 +7,7 @@ use gil::schema::{Record, Schema};
 use gil::usage::AttributeUsage;
 
 use super::aggregate::{aggregate, iso_week, monday};
+use super::revisions::Revisions;
 use super::unkept::unkept;
 
 const DAY: i64 = 86_400 * 10_000_000;
@@ -85,6 +86,25 @@ pub fn share(
     now: i64,
     target_precision: f64,
 ) -> SharedCounts {
+    share_revised(
+        schema,
+        records,
+        &Revisions::default(),
+        source,
+        now,
+        target_precision,
+    )
+}
+
+/// [`share`], the weeks the suggestions fell short judged by today's codes: as the engine judges them.
+pub(super) fn share_revised(
+    schema: &Schema,
+    records: &[Record],
+    revisions: &Revisions,
+    source: &str,
+    now: i64,
+    target_precision: f64,
+) -> SharedCounts {
     let mut first: BTreeMap<&str, i64> = BTreeMap::new();
     for record in records {
         first
@@ -127,12 +147,16 @@ pub fn share(
     over.sort_by_key(|record| record.settled_at);
     let mut weeks: Vec<i64> = over.iter().map(|r| monday(r.settled_at)).collect();
     weeks.dedup();
+    let revised: Vec<Record> = over
+        .iter()
+        .map(|record| revisions.revise(record).into_owned())
+        .collect();
     let unkept = weeks
         .into_iter()
         .filter(|&week| week < this_week)
         .flat_map(|week| {
             let by_its_end = over.partition_point(|r| monday(r.settled_at) <= week);
-            unkept(schema, &over[..by_its_end], target_precision)
+            unkept(schema, &revised[..by_its_end], target_precision)
                 .into_iter()
                 .map(move |said| (week, said))
         })

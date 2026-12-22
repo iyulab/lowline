@@ -11,6 +11,11 @@ All notable changes to this project are written here. The format follows
 - .NET: `Draft`, the account of what a form showed, as a type — `Show` a proposal, `Decline`, `Hold` for a check, and the
   times, order, settler and batch. A host with a form of its own no longer writes the JSON by hand, where a misspelt name
   was read past and a suggestion taken was recorded as a value typed unprompted.
+- A form's definition may say what changed between the editions of its code lists (`revisions`), so that records settled
+  before a change teach by today's codes: a code is learned as the one it became, or left out of its field where it
+  became no single one, while the rest of the record goes on teaching. Rust `Engine::with_revisions` (`Revisions`,
+  `Revision`); C ABI and .NET read it in the definition. Rust: `Tuned` has a field more, `revisions`.
+- The documentation says that naming a form version changes no suggestion by itself.
 
 ### Changed
 

@@ -258,6 +258,39 @@ public sealed class FormsTests
     }
 
     [Fact]
+    public async Task Records_settled_before_a_code_was_renumbered_teach_by_the_code_it_became()
+    {
+        // Stored under the edition before; "lee" has become "kim" since.
+        var records = EngineTests.Alternating(40).Select(r =>
+        {
+            var line = JsonNode.Parse(r.Json)!;
+            line["form_version"] = "owners-1";
+            return r with { Json = line.ToJsonString() };
+        }).ToList();
+        var store = await StoreWith(Seoul, records);
+        using var forms = new LowlineForms(store);
+        forms.Define("intake", EngineTests.Intake);
+        (await forms.ProposeAsync(Seoul, "new", Customer("Beta"), cancellationToken: Ct))[0]
+            .Suggestion!.Value.Should().Be("lee");
+
+        var definition = JsonNode.Parse(EngineTests.Intake)!.AsObject();
+        definition["formVersion"] = "owners-2";
+        definition["revisions"] = JsonNode.Parse("""
+            { "editions": ["owners-1", "owners-2"],
+              "changes": [{ "field": "owner", "at": "owners-2", "codes": { "lee": "kim" } }] }
+            """);
+        using var revised = new LowlineForms(store);
+        revised.Define("intake", definition.ToJsonString());
+        (await revised.ProposeAsync(Seoul, "new", Customer("Beta"), cancellationToken: Ct))[0]
+            .Suggestion!.Value.Should().Be("kim");
+        (await store.ReadRecordsAsync(Seoul, Ct)).Should().BeEquivalentTo(records, "the stored lines stay as written");
+
+        definition["revisions"]!["changes"]![0]!["at"] = "owners-1";
+        var refused = () => revised.Define("intake", definition.ToJsonString());
+        refused.Should().Throw<ArgumentException>().WithMessage("*the first edition*");
+    }
+
+    [Fact]
     public async Task Memory_spaces_do_not_answer_for_each_other()
     {
         var store = await StoreWith(Seoul, EngineTests.Alternating(40));

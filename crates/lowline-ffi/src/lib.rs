@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gil::decider::ExternalCandidate;
 use gil::schema::Record;
 use gil::tuning::Tuning;
-use lowline::gil::{Engine, Prior, Refused, RefusedReason, Tune, Tuned};
+use lowline::gil::{Engine, Prior, Refused, RefusedReason, Revisions, Tune, Tuned};
 use lowline::{
     Attestation, Draft, FieldValue, Form, FormdownSchema, Inference, SettledBy, SettlementKind,
 };
@@ -130,6 +130,9 @@ struct Definition {
     /// The version of the form's code lists the records it settles are written under.
     #[serde(default)]
     form_version: Option<String>,
+    /// What changed between the editions of the form's code lists.
+    #[serde(default)]
+    revisions: Option<Revisions>,
 }
 
 /// The engine behind a handle, refused when null or broken.
@@ -317,8 +320,10 @@ pub unsafe extern "C" fn lowline_last_result(buffer: *mut u8, capacity: usize) -
 /// `Form`) or as `formdown` (what formdown's `getSchema()` gives), and optionally `inference` (`"closed-choices"`, the
 /// default, or `"declared-only"`) and `tune` (`targetPrecision`, `minimumAnswered`, `similarMinimumAnswered`, `rule`;
 /// each left out takes its default) and `formVersion` (the version of the form's code lists, which every record it
-/// settles carries — it changes when a value comes to mean something else, not when a label does). It answers nothing
-/// until records are learned and its thresholds chosen.
+/// settles carries — it changes when a value comes to mean something else, not when a label does; it changes no suggestion by itself) and
+/// `revisions` (what changed between those editions: `editions`, oldest first, `null` for records that name none, and
+/// `changes`, each a `field`, the edition it came `at` and its `codes`, a code to what it became or `null`), by which
+/// records settled before a change teach by today's codes. It answers nothing until records are learned and its thresholds chosen.
 ///
 /// # Safety
 /// `definition` is valid for the call; `out` points to one writable pointer.
@@ -349,6 +354,9 @@ pub unsafe extern "C" fn lowline_engine_new(
         let mut engine = Engine::new(&definition.name, fields, definition.tune).map_err(input)?;
         if let Some(version) = definition.form_version {
             engine = engine.with_form_version(version);
+        }
+        if let Some(revisions) = definition.revisions {
+            engine = engine.with_revisions(revisions).map_err(input)?;
         }
         // SAFETY: forwarded from the caller.
         unsafe {

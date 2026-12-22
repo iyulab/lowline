@@ -122,7 +122,8 @@ reaching it or its suggestion coming into view (`settle_ms`), how long the recor
 arrived in (`arrival`), who settled it (`settled_by` — the element's `settled-by`, an opaque id the host gives, never a
 name) and the batch (`batch`). Times are read from one steady clock, in milliseconds: only differences count. A host
 that gives its form a `formVersion` in the definition has every record carry it (`form_version`): the edition of the
-code lists, changed when a value comes to mean something else, not when a label does. A draft that reports none of it
+code lists, changed when a value comes to mean something else, not when a label does. Naming it changes no suggestion; `revisions`
+does ([below](#when-a-code-list-is-revised)). A draft that reports none of it
 gives the record it always did. In Rust the draft's `show_proposed`, `hold_proposed`, `open_at`, `save_at`, `reach`,
 `arrived`, `settled_by` and `in_batch` take the same reports, and `gil::annotate` writes them into a record built with
 `gil::record`; in .NET `Draft` has the same (`Show`, `Hold`, `OpenAt`, `SaveAt`, `Reach`, `Arrived`, `Settler`, `Batch`).
@@ -135,7 +136,32 @@ Whether a field still keeps its promise is asked of the same lines: `Engine::unk
 .NET; experimental) names each field of whose last hundred judged suggestions fewer were right than the target less 0.15.
 That is how a revised code list shows when nobody told the engine: it goes on suggesting by the old meaning, and people keep
 changing it. A run of unusual records can look the same, so look at the field first. If its values did change meaning,
-forget the records settled under the old one; choosing the thresholds again does not mend it.
+say what changed, or forget the records settled under the old one; choosing the thresholds again does not mend it.
+
+### When a code list is revised
+
+A definition's `revisions` says what changed between the editions its records name in `form_version`, so that records
+settled before a change teach by today's codes:
+
+```json
+{ "formVersion": "2026",
+  "revisions": {
+    "editions": [ "2024", "2025", "2026" ],
+    "changes": [ { "field": "cause", "at": "2026", "codes": { "A10": "B01", "A11": "B01", "A20": null } } ] } }
+```
+
+- A record of an edition before `at` is learned as if settled after it: `A10` as `B01`. A code mapped to `null` — one that
+  was split, or whose number now means something else — is left out of that field, as a value and as a clue for other
+  fields; the rest of the record teaches as before. Where a field takes several values, one such code leaves the whole
+  set out.
+- **A code no change names keeps its meaning**, so name every code that changed, and leave out one your records already
+  use in the new sense. The engine does not match codes by their labels.
+- `editions` lists every edition in order. `null` among them stands for records that name none; without it, those and
+  records of an edition not listed are taken as written.
+- The stored records are not changed, and what people did is counted as they did it: `usage`, `aggregate` and the cuts of
+  `share` read the lines as written. Thresholds chosen before the revisions changed are stale, and chosen again.
+
+In Rust, `Engine::with_revisions` takes the same before any record is learned.
 
 A form several people settle can also audit them: `Audit` (off until given a rate) draws a settled record, and the host
 has a second person settle it again with every decided field held back and nothing of the first settlement in view; the

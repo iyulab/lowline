@@ -24,7 +24,9 @@ public sealed unsafe class LowlineEngine : IDisposable
     /// <summary>An engine for the form <paramref name="definitionJson"/> describes: a JSON object with <c>name</c> (what
     /// the decider's memories are kept under), the form as <c>form</c> (the engine's form: <c>fields</c>, each with
     /// <c>name</c>, <c>kind</c> and, for a choice, <c>choices</c>) or as <c>formdown</c> (what formdown's
-    /// <c>getSchema()</c> gives), and optionally <c>inference</c> and <c>tune</c>.</summary>
+    /// <c>getSchema()</c> gives), and optionally <c>inference</c>, <c>tune</c>, <c>formVersion</c> (the edition of the
+    /// form's code lists its records are written under) and <c>revisions</c> (what changed between editions, by which
+    /// records settled before a change teach by today's codes).</summary>
     /// <exception cref="ArgumentException">The definition does not read, or its form has no field to decide.</exception>
     public static LowlineEngine Create(string definitionJson)
     {

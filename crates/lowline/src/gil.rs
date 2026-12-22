@@ -7,6 +7,7 @@
 
 mod aggregate;
 mod engine;
+mod revisions;
 mod shared;
 mod unkept;
 
@@ -16,6 +17,7 @@ pub use engine::{Engine, Stale};
 /// [`tune`] and [`Engine`] read. With the `serde` feature it reads from and writes to the line's JSON, so a host keeping
 /// its lines needs no dependency on Gil of its own (and none whose version could differ from the one the engine uses).
 pub use gil::schema::Record;
+pub use revisions::{Revision, Revisions};
 pub use shared::{FORMAT as SHARED_FORMAT, SharedCounts, SharedCut, SharedUnkept, share};
 pub use unkept::Unkept;
 
@@ -195,6 +197,13 @@ pub struct Tuned {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub tune: Option<Tune>,
+    /// What tells the revisions the thresholds were chosen under from others ([`crate::gil::Engine::with_revisions`]);
+    /// `None` when there were none.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub revisions: Option<String>,
 }
 
 /// How one decided field's replays went when its thresholds were chosen. Each choice is the threshold with what the
@@ -827,6 +836,7 @@ pub fn tune(
         tuning,
         report,
         tune: Some(*tune),
+        revisions: None,
     }
 }
 
