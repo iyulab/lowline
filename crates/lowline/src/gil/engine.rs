@@ -1,6 +1,6 @@
 //! One form's suggestions over the records settled for it, as a host keeps them between calls.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use gil::decider::{Decider, ExternalCandidate};
 use gil::key_memory::{KeyMemory, Lookup};
@@ -67,7 +67,9 @@ pub struct Engine {
     /// How each decided field's thresholds were chosen, as answered with: the own report, a prior's for a field the
     /// prior answers. `None` while there is neither.
     reports: Option<Vec<FieldReport>>,
-    learned: BTreeSet<String>,
+    /// By record id, what that record counts toward the choice as Gil counts it ([`gil::tuning::Settled::count`]) — kept
+    /// so that a record learned again or forgotten moves the counts [`Engine::stale`] judges without the records.
+    learned: BTreeMap<String, gil::tuning::Settled>,
     form_version: Option<String>,
 }
 
@@ -100,7 +102,7 @@ impl Engine {
             tuned: None,
             priors: BTreeMap::new(),
             reports: None,
-            learned: BTreeSet::new(),
+            learned: BTreeMap::new(),
             form_version: None,
         })
     }
@@ -149,6 +151,24 @@ impl Engine {
         self.learned.len()
     }
 
+    /// What the learned records count toward a choice, by Gil's rule: the records, and each decided field's settlements
+    /// that teach — counted as Gil is asked ([`Tune::asked`]): a field counted otherwise once its checks gather
+    /// ([`super::Counting::SettledUntilChecked`]) is counted here as before them, at the choice and now alike.
+    fn counted(&self) -> gil::tuning::Settled {
+        let mut sum = gil::tuning::Settled::count(
+            &self.base,
+            std::iter::empty::<&Record>(),
+            &self.tune.asked(),
+        );
+        for one in self.learned.values() {
+            sum.records += one.records;
+            for (field, count) in &one.attributes {
+                *sum.attributes.entry(field.clone()).or_default() += count;
+            }
+        }
+        sum
+    }
+
     /// Learns settled `records` — the stored ones at start-up, or ones settled elsewhere since. A record whose id was
     /// learned before replaces what that one taught.
     ///
@@ -164,6 +184,11 @@ impl Engine {
             .iter()
             .map(|r| super::without_blanks(&self.schema, r))
             .collect();
+        let asked = self.tune.asked();
+        for record in &learned {
+            let counted = gil::tuning::Settled::count(&self.base, [record.as_ref()], &asked);
+            self.learned.insert(record.id.clone(), counted);
+        }
         if learned
             .iter()
             .all(|r| matches!(r, std::borrow::Cow::Borrowed(_)))
@@ -176,14 +201,13 @@ impl Engine {
                 .collect();
             self.decider.rebuild(&self.schema, &owned);
         }
-        self.learned.extend(records.iter().map(|r| r.id.clone()));
     }
 
     /// Forgets the records `ids` taught — records deleted since they were learned — so the engine answers as if they
     /// had never been learned, without learning the rest again. An id it never learned is passed by.
     pub fn forget<S: AsRef<str>>(&mut self, ids: &[S]) {
         for id in ids.iter().map(AsRef::as_ref) {
-            if self.learned.remove(id) {
+            if self.learned.remove(id).is_some() {
                 self.decider.remove(&self.schema, id);
             }
         }
@@ -345,8 +369,9 @@ impl Engine {
     }
 
     /// Why the thresholds should be chosen again, or `None` while they stand: none chosen yet; Gil's reason — another
-    /// version of it, a changed form, settings it was asked with, or the learned records grown or shrunk by a tenth
-    /// since the choice; or, where Gil finds none, settings of the engine's own that differ from the ones the tuning was
+    /// version of it, a changed form, settings it was asked with, the learned records grown or shrunk by a tenth
+    /// since the choice, or one decided field's own settlements that teach grown or shrunk by a tenth (a field with
+    /// fewer than `minimum_answered` of them, then and now, is not judged apart); or, where Gil finds none, settings of the engine's own that differ from the ones the tuning was
     /// chosen under ([`Stale::Tune`]).
     pub fn stale(&self) -> Option<Stale> {
         let tuned = match &self.tuned {
@@ -355,7 +380,7 @@ impl Engine {
         };
         if let Some(stale) = tuned.tuning.stale(
             &self.base,
-            self.settled(),
+            self.counted(),
             &self.tune.asked(),
             self.tune.rule,
         ) {

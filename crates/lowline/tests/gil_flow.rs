@@ -172,6 +172,64 @@ fn thresholds_are_chosen_on_the_records_and_chosen_again_when_they_grow() {
 }
 
 #[test]
+fn a_field_whose_own_settlements_moved_by_a_tenth_is_chosen_again() {
+    for counting in [
+        engine::Counting::Unprompted,
+        engine::Counting::Settled,
+        engine::Counting::SettledUntilChecked { checks: 20 },
+    ] {
+        a_field_moved_by_a_tenth(engine::Tune {
+            counting,
+            ..engine::Tune::default()
+        });
+    }
+}
+
+fn a_field_moved_by_a_tenth(tune: engine::Tune) {
+    let form = Form {
+        fields: vec![
+            Field::new("customer", FieldKind::Text),
+            Field::choice("owner", ["kim", "lee"]),
+        ],
+    };
+    let fields = form.resolve(Inference::ClosedChoices).unwrap();
+    let mut intake = Engine::new("intake", fields, tune).unwrap();
+    let records = alternating(&intake, 40);
+    intake.tune(&records);
+    assert_eq!(intake.stale(), None, "{tune:?}");
+
+    // The same records handed over again with the owner filled by the application — its meaning changed, so the older
+    // values are kept but teach nothing. As many records as before; none of the owner's settlements count now.
+    let filled: Vec<_> = records
+        .iter()
+        .map(|r| {
+            let values: BTreeMap<String, FieldValue> = r
+                .values
+                .iter()
+                .map(|(k, v)| (k.clone(), FieldValue::from(v.as_str())))
+                .collect();
+            let settled = Draft::new().settle(["owner"], &values, SettledBy::Application);
+            engine::record(&r.id, intake.fields(), &values, &settled, r.settled_at)
+        })
+        .collect();
+    intake.learn(&filled);
+    assert_eq!(intake.settled(), 40);
+    assert_eq!(
+        intake.stale(),
+        Some(Stale::Tuning(gil::tuning::Stale::AttributeSettled {
+            attribute: "owner".into(),
+            chosen: 40,
+            now: 0,
+        }))
+    );
+
+    // Forgetting them and learning the people's records again brings the count back.
+    intake.forget(&records.iter().map(|r| r.id.as_str()).collect::<Vec<_>>());
+    intake.learn(&records);
+    assert_eq!(intake.stale(), None);
+}
+
+#[test]
 fn a_tuning_chosen_under_other_settings_is_chosen_again() {
     let form = Form {
         fields: vec![

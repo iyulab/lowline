@@ -132,6 +132,11 @@ fn measures_choosing_thresholds_on_ten_thousand_records() {
     let at = Instant::now();
     learner.learn(&records[..1]);
     let one = at.elapsed();
+    // Whether the thresholds stand, as a host asks after each save: it sums what each record counts.
+    learner.tune(&records);
+    let at = Instant::now();
+    assert_eq!(learner.stale(), None);
+    let stale = at.elapsed();
     #[cfg(feature = "serde")]
     {
         let lines: Vec<String> = records
@@ -150,9 +155,10 @@ fn measures_choosing_thresholds_on_ten_thousand_records() {
         assert_eq!(read.len(), records.len());
     }
     eprintln!(
-        "10000 records · learn all {} ms · learn one again {} ms",
+        "10000 records · learn all {} ms · learn one again {} ms · stale {} µs",
         all.as_millis(),
-        one.as_millis()
+        one.as_millis(),
+        stale.as_micros()
     );
 }
 

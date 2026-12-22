@@ -8,6 +8,12 @@ All notable changes to this project are written here. The format follows
 
 ### Added
 
+- Thresholds are chosen again when one decided field's own settlements that teach grew or shrank by a tenth since the
+  choice, while the number of records stayed — a field whose older values were handed over again as filled by the
+  application, because its meaning changed, no longer keeps thresholds chosen on settlements that no longer count.
+  `Engine::stale` answers Gil's `Stale::AttributeSettled { attribute, chosen, now }` (the .NET `Staleness` reason
+  `tuning`, its detail `attribute_settled`). A field with fewer settlements than `minimum_answered`, then and now, is not
+  judged apart. Tunings stored before this have no count by field, and are judged so from the next choice on.
 - A suggestion that rests on another field's value names the settled record that settled it there last, so a host can open
   that record or show what else was settled in it: `record` beside `field` and `value` in a proposal's `basis` — Rust
   `Basis::Value { record }`, .NET `Basis.Record`, the web package's `Basis`. It is left out for a class of values, and
@@ -16,9 +22,12 @@ All notable changes to this project are written here. The format follows
 
 ### Changed
 
-- Rust: takes `iyulab-gil` 0.17. The settlement kinds `gil::COUNTED`, `gil::SETTLED` and `Counting::kinds` hand out are
+- Rust: takes `iyulab-gil` 0.18 (from 0.16). Where you match every reason of `gil::tuning::Stale`, treat
+  `AttributeSettled` as `Settled`. The settlement kinds `gil::COUNTED`, `gil::SETTLED` and `Counting::kinds` hand out are
   Gil's `SettlementKind`, which now has a kind `Picked` and is `#[non_exhaustive]`: a `match` on one needs a `_` arm.
   The C ABI, .NET and the web package are called as before.
+- A tuning this engine stores names each field's settlements, which an engine before this one refuses: before going
+  back to one, drop the stored tuning and choose again.
 - The web package takes `@formdown/ui` 0.31.
 - The README says what met the target: the share of replayed answers that were right, not the suggestion in view.
 
