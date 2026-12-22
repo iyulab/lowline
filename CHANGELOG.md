@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-23
+
 ### Added
 
 - Thresholds are chosen again when one decided field's own settlements that teach grew or shrank by a tenth since the
