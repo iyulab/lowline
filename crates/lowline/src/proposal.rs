@@ -74,6 +74,10 @@ pub enum Abstain {
     /// them, still open, is shown no suggestion ([`Proposal::with`]): shown alone, the sure answer would lead a person
     /// settling the unsure one. The field's own answer keeps its threshold and promise; it is only not shown.
     Together,
+    /// A value the field must not miss ([`crate::Field::must_catch`]) was settled before under one of this record's
+    /// values that key the field, so the records answer nothing here, however sure they are of another value: the person looks for
+    /// themselves. The value is not named — naming it would suggest it.
+    MustCatch,
 }
 
 /// What a host shows for one decided field.

@@ -96,7 +96,10 @@ pub struct Field {
     )]
     pub coarse: Option<u32>,
     /// Values that must not be missed: where one of them is the answer, the host asks rather than stays quiet. On a
-    /// choice field, each is one of its choices.
+    /// choice field, each is one of its choices. Once a person settled one, a record sharing with that one a
+    /// value that keys the field is shown no suggestion from the records ([`crate::Abstain::MustCatch`]). Which fields
+    /// key it is chosen with the thresholds (`key_fields` in `gil::FieldReport`): a value shared in another field does
+    /// not hold the record back.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Vec::is_empty")

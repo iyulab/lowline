@@ -434,6 +434,31 @@ public sealed class EngineTests
     }
 
     [Fact]
+    public void A_field_held_back_by_a_value_not_to_miss_says_so()
+    {
+        const string form = """
+            {
+              "name": "intake",
+              "form": { "fields": [
+                { "name": "customer", "kind": "text" },
+                { "name": "owner", "kind": "choice", "choices": ["kim", "lee"], "mustCatch": ["lee"] }
+              ] }
+            }
+            """;
+        using var engine = LowlineEngine.Create(form);
+        // Acme's owner is kim but for one record, which was lee's.
+        var stored = Enumerable.Range(0, 40).Select(i => engine.Settle($"r{i}", new Dictionary<string, FieldValue>
+        {
+            ["customer"] = "Acme", ["owner"] = i == 20 ? "lee" : "kim",
+        }, null, SettledBy.Person, Start.AddMinutes(i)).Json).ToList();
+        engine.Tune(stored);
+
+        var owner = engine.Propose("a", new Dictionary<string, FieldValue> { ["customer"] = "Acme" }).Single();
+        owner.Suggestion.Should().BeNull();
+        owner.Abstain.Should().Be(Abstain.MustCatch);
+    }
+
+    [Fact]
     public void Fields_settled_together_are_held_back_together()
     {
         const string assign = """

@@ -982,3 +982,41 @@ fn below_the_minimum_the_report_says_how_many_lookups_found_an_answer() {
     let key = report.key.expect("the records back each owner");
     assert!(key.answered <= report.candidates && report.candidates <= report.lookups);
 }
+
+#[test]
+fn a_field_held_back_by_a_value_not_to_miss_says_so() {
+    let shown = |must_catch: &[&str]| {
+        let mut owner = Field::choice("owner", ["kim", "lee"]);
+        owner.must_catch = must_catch.iter().map(|v| v.to_string()).collect();
+        let form = Form {
+            fields: vec![Field::new("customer", FieldKind::Text), owner],
+        };
+        let fields = form.resolve(Inference::ClosedChoices).unwrap();
+        let mut intake = Engine::new("intake", fields, engine::Tune::default()).unwrap();
+        // Acme's owner is kim, but for one record that was lee's.
+        let history: Vec<_> = (0..40)
+            .map(|i| {
+                let owner = if i == 20 { "lee" } else { "kim" };
+                let values = saved(&[("customer", "Acme"), ("owner", owner)]);
+                let settled = Draft::new().settle(["owner"], &values, SettledBy::Person);
+                engine::record(&format!("r{i}"), intake.fields(), &values, &settled, i)
+            })
+            .collect();
+        intake.tune(&history);
+        let typed = saved(&[("customer", "Acme")]);
+        intake
+            .propose("new", &typed, &BTreeMap::new())
+            .unwrap()
+            .remove(0)
+    };
+
+    // Nothing named as not to miss: the records back kim.
+    assert_eq!(
+        shown(&[]).suggestion.map(|s| s.value).as_deref(),
+        Some("kim")
+    );
+    // Lee must not be missed: nothing is shown, and the reason is that, not doubt.
+    let held = shown(&["lee"]);
+    assert_eq!(held.suggestion, None);
+    assert_eq!(held.abstain, Some(lowline::Abstain::MustCatch));
+}

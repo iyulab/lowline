@@ -18,6 +18,7 @@ export type Abstain =
   | 'not-a-choice'
   | 'malformed'
   | 'together'
+  | 'must-catch'
 
 /** What the host's engine says to show for one decided field. */
 export interface Proposal {
@@ -105,6 +106,7 @@ export const englishStrings: Strings = {
     'not-a-choice': 'No suggestion — the value given was not one of the choices',
     malformed: 'No suggestion — the value given does not fit this field',
     together: 'No suggestion until the fields decided with it are settled',
+    'must-catch': 'Yours to check — a value not to be missed was settled in a record like this',
   },
   judgedNothing: 'Needs your judgement — neither the records nor a judgement gave a suggestion',
   promise: 'right {right} times in 10 like this',

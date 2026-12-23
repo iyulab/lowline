@@ -186,6 +186,11 @@ public enum Abstain
     /// <c>suggest:together</c>) and one of them, still open, is shown no suggestion (<see cref="Proposal.With"/>):
     /// shown alone, the sure answer would lead a person settling the unsure one.</summary>
     [JsonStringEnumMemberName("together")] Together,
+
+    /// <summary>A value the field must not miss (the form's <c>mustCatch</c>, or <c>suggest:must-catch</c>) was settled
+    /// before under one of this record's values that key the field, so the records answer nothing here, however sure they are of another
+    /// value. The value is not named: naming it would suggest it.</summary>
+    [JsonStringEnumMemberName("must-catch")] MustCatch,
 }
 
 /// <summary>What kind of value a field takes.</summary>

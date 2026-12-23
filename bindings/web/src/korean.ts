@@ -19,6 +19,7 @@ export const koreanStrings: Strings = {
     'not-a-choice': '제안이 없습니다 — 받은 값이 선택지에 없습니다',
     malformed: '제안이 없습니다 — 받은 값이 이 칸에 맞지 않습니다',
     together: '함께 정하는 칸을 모두 확정할 때까지 제안하지 않습니다',
+    'must-catch': '직접 확인해 주세요 — 이와 비슷한 기록에서 놓치면 안 되는 값이 확정된 적이 있습니다',
   },
   judgedNothing: '직접 판단해 주세요 — 확정한 기록에서도 따로 한 판단에서도 제안이 나오지 않았습니다',
   promise: '이런 제안은 10번 중 {right}번 맞았습니다',

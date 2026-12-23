@@ -75,6 +75,13 @@ The routes are the contract between the element and a host: they are written in 
 reference host serves them. A form not defined is 404; each request's memory space and allowed choices come from the host,
 never from the request body.
 
+A field may name values it must not miss (`mustCatch`, or formdown's `suggest:must-catch`). Once a person has settled one
+of them, a record that shares with that one a value the field is keyed on is shown no suggestion from the records, however
+sure they are of another value, and the reason says so (`must-catch`), so the person looks instead of taking the usual
+answer. The value itself is not named: naming it would suggest it. The fields it is keyed on are chosen with the
+thresholds, and `report` names them (`keyFields`; every clue when it names none): a value shared in another field does
+not hold the record back.
+
 Suggestions start once the records can back them. The engine replays the confirmed records to choose, per decided
 field, the threshold at which its answers have been right at least 80% of the time, over ten answers or more (thirty
 for the similar records layer); until a field reaches that, it is shown nothing, with the reason. `report` says how

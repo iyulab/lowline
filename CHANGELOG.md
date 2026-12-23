@@ -6,6 +6,14 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A field left without a suggestion because a value it must not miss (`mustCatch`) was settled before under one of the
+  record's values that key it now says so: `must-catch` — Rust `Abstain::MustCatch`, .NET `Abstain.MustCatch`, and a note in the web
+  package's English and Korean strings. It was reported as `unsure` before, though the records may be quite sure; which
+  fields are suggested for is unchanged. **Breaking:** where you match every reason, or give the web element your own
+  `Strings`, add this one. The C ABI's version is 10: use the native library built with your binding.
+
 ## [0.17.0] - 2026-12-23
 
 ### Added
