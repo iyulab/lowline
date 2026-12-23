@@ -300,6 +300,25 @@ public sealed unsafe class LowlineEngine : IDisposable
         return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.UnkeptPromiseArray)!;
     }
 
+    /// <summary>The values <paramref name="records"/> hold for a closed choice field that are not among its choices, read
+    /// by today's codes (<c>revisions</c> in the definition), with how many records hold each. Nothing is learned or
+    /// changed.</summary>
+    /// <remarks>It is how a code left out of the revisions shows when it was withdrawn or renumbered. A code whose number
+    /// was given another meaning is still among the choices and does not show. An observed field that takes several values
+    /// is not looked at.</remarks>
+    public IReadOnlyList<UnlistedValue> UnlistedValues(IEnumerable<string> records)
+    {
+        var lines = new Utf8(Lines(records));
+        nuint length;
+        using var _ = Read();
+        fixed (byte* p = lines.Bytes)
+        {
+            Native.Check(Native.EngineUnlisted(_handle, lines.At(p), &length));
+        }
+
+        return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.UnlistedValueArray)!;
+    }
+
     /// <summary>What to show for each decided field of record <paramref name="id"/> that is still open, given its
     /// values so far, in the form's order. <paramref name="allowed"/> holds, by field, the choices this person may pick
     /// now; a field it leaves out may take any value. The record's own saved version is not evidence for itself.

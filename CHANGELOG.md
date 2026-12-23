@@ -15,6 +15,9 @@ All notable changes to this project are written here. The format follows
   before a change teach by today's codes: a code is learned as the one it became, or left out of its field where it
   became no single one, while the rest of the record goes on teaching. Rust `Engine::with_revisions` (`Revisions`,
   `Revision`); C ABI and .NET read it in the definition. Rust: `Tuned` has a field more, `revisions`.
+- The settled values that are not among their field's choices, with how many records hold each: a code the revisions missed.
+  Rust `Engine::unlisted`, C ABI `lowline_engine_unlisted`, .NET `LowlineEngine.UnlistedValues` and
+  `LowlineForms.UnlistedValuesAsync`.
 - The documentation says that naming a form version changes no suggestion by itself.
 
 ### Changed

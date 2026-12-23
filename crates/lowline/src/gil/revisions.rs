@@ -272,6 +272,19 @@ mod tests {
     }
 
     #[test]
+    fn codes_that_trade_places_at_one_edition_move_once() {
+        let mut traded = revisions();
+        let codes = [("a", "b"), ("b", "c"), ("c", "a")];
+        traded.changes[0].codes = codes
+            .map(|(code, now)| (code.to_owned(), Some(now.to_owned())))
+            .into();
+        assert_eq!(
+            traded.revise(&settled(&["a", "c"])).sets["causes"],
+            ["a", "b"]
+        );
+    }
+
+    #[test]
     fn a_record_nothing_changed_in_is_not_copied() {
         let record = settled(&["kept"]);
         assert!(matches!(revisions().revise(&record), Cow::Borrowed(_)));

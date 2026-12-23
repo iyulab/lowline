@@ -612,6 +612,26 @@ pub unsafe extern "C" fn lowline_engine_unkept(
     })
 }
 
+/// The values the settled `records` (JSON lines as [`lowline_engine_learn`] reads, in any order) hold for a closed choice
+/// field that are not among its choices, read by today's codes, as JSON: `[{ field, value, records }]`, empty while there
+/// is none ([`Engine::unlisted`]). Nothing is learned or changed.
+///
+/// # Safety
+/// `engine` is a live handle; `records` is valid for the call; `result_len` points to one writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lowline_engine_unlisted(
+    engine: *const LowlineEngine,
+    records: LowlineStr,
+    result_len: *mut usize,
+) -> i32 {
+    call(|| {
+        // SAFETY: forwarded from the caller, for every pointer below.
+        let engine = &unsafe { live(engine) }?.engine;
+        let read = self::records(engine, unsafe { text(records, "records") }?)?;
+        unsafe { set_result(written(&engine.unlisted(&read)), result_len) }
+    })
+}
+
 /// Chooses the decided fields' thresholds again on the settled records — all of them, as the host stores them, JSON
 /// lines as [`lowline_engine_learn`] reads — and learns them; the result is the tuning to store, Gil's as JSON.
 ///

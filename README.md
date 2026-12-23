@@ -156,6 +156,10 @@ settled before a change teach by today's codes:
   set out.
 - **A code no change names keeps its meaning**, so name every code that changed, and leave out one your records already
   use in the new sense. The engine does not match codes by their labels.
+- `Engine::unlisted` (`LowlineForms.UnlistedValuesAsync` in .NET) counts the settled codes that, read this way, are not
+  among the field's choices: a code withdrawn or renumbered that the table missed. It cannot tell a number that was given
+  another meaning, which is still a choice.
+- The changes of one edition are made at once: with `A10` to `B01` and `C10` to `A10`, a record of `C10` is learned as `A10`.
 - `editions` lists every edition in order. `null` among them stands for records that name none; without it, those and
   records of an edition not listed are taken as written.
 - The stored records are not changed, and what people did is counted as they did it: `usage`, `aggregate` and the cuts of

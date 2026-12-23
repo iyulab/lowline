@@ -10,6 +10,7 @@ mod engine;
 mod revisions;
 mod shared;
 mod unkept;
+mod unlisted;
 
 pub use aggregate::{Aggregate, Cut, aggregate};
 pub use engine::{Engine, Stale};
@@ -20,6 +21,7 @@ pub use gil::schema::Record;
 pub use revisions::{Revision, Revisions};
 pub use shared::{FORMAT as SHARED_FORMAT, SharedCounts, SharedCut, SharedUnkept, share};
 pub use unkept::Unkept;
+pub use unlisted::Unlisted;
 
 use crate::policy::Policy;
 #[cfg(test)]

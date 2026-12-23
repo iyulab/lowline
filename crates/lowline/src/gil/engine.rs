@@ -513,6 +513,15 @@ impl Engine {
         )
     }
 
+    /// The values the settled `records` hold for a closed choice field that are not among its choices, read by today's
+    /// codes ([`Engine::with_revisions`]), with how many records hold each: in the form's order, then by value. It is how
+    /// a code left out of the revisions shows when it was withdrawn or renumbered; a code whose number was given another
+    /// meaning is still among the choices and does not show. An observed field that takes several values is not looked at:
+    /// its record holds them as one clue. Nothing about the engine changes.
+    pub fn unlisted(&self, records: &[Record]) -> Vec<super::Unlisted> {
+        super::unlisted::unlisted(&self.fields, self.revised(records).iter())
+    }
+
     /// What to show for each decided field of the record `id` that is still open, given its `values` so far — in the
     /// form's order. A decided field that takes one value and already has one is not answered. `allowed` holds, by
     /// field, the choices this person may pick now (the host's permissions and active filters); a field it leaves out

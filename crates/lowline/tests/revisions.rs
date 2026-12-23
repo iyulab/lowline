@@ -109,6 +109,36 @@ fn a_code_settled_before_a_change_is_learned_as_what_it_became_through_every_lat
 }
 
 #[test]
+fn a_number_given_another_meaning_carries_its_old_one_on_and_takes_the_new_one_in() {
+    // At one edition `old` became `new`, and `kept` became what `old` now says.
+    let traded = r#"{ "editions": ["2024", "2025"], "changes": [
+        { "field": "cause", "at": "2025", "codes": { "old": "new", "kept": "old" } }] }"#;
+    let mut engine = engine(serde_json::from_str(traded).unwrap());
+    engine.tune(&history(Some("2024"), "old"));
+    assert_eq!(noise(&engine).as_deref(), Some("new"));
+    let heat = suggested(&engine, &[("symptom", "heat")], "cause");
+    assert_eq!(heat.as_deref(), Some("old"), "and not on to `new`");
+}
+
+#[test]
+fn a_code_the_revisions_left_out_is_told_when_it_is_no_choice() {
+    let told = |engine: &Engine, records: &[Record]| -> Vec<(String, String, usize)> {
+        let found = engine.unlisted(records).into_iter();
+        found.map(|u| (u.field, u.value, u.records)).collect()
+    };
+    let engine = engine(revisions());
+    let gone = ("cause".to_owned(), "gone".to_owned(), 20);
+    assert_eq!(told(&engine, &history(Some("2024"), "gone")), [gone]);
+    // `split` is no choice either, and the revisions say what became of it.
+    assert_eq!(told(&engine, &history(Some("2024"), "split")), []);
+    assert_eq!(told(&engine, &history(Some("2024"), " ")), []);
+    assert_eq!(
+        engine.unlisted(&history(Some("2026"), "split"))[0].records,
+        20
+    );
+}
+
+#[test]
 fn records_that_name_no_edition_are_revised_only_when_listed() {
     let mut as_written = engine(revisions());
     as_written.tune(&history(None, "old"));

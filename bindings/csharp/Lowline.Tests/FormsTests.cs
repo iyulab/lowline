@@ -285,6 +285,13 @@ public sealed class FormsTests
             .Suggestion!.Value.Should().Be("kim");
         (await store.ReadRecordsAsync(Seoul, Ct)).Should().BeEquivalentTo(records, "the stored lines stay as written");
 
+        (await revised.UnlistedValuesAsync(Seoul, Ct)).Should().BeEmpty();
+        definition["revisions"]!["changes"]![0]!["codes"]!["lee"] = "nobody";
+        using var mistaken = new LowlineForms(store);
+        mistaken.Define("intake", definition.ToJsonString());
+        (await mistaken.UnlistedValuesAsync(Seoul, Ct)).Should()
+            .Equal(new UnlistedValue { Field = "owner", Value = "nobody", Records = 20 });
+
         definition["revisions"]!["changes"]![0]!["at"] = "owners-1";
         var refused = () => revised.Define("intake", definition.ToJsonString());
         refused.Should().Throw<ArgumentException>().WithMessage("*the first edition*");

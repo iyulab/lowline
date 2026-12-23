@@ -664,6 +664,20 @@ public sealed record UnkeptPromise
     [JsonPropertyName("targetPrecision")] public double TargetPrecision { get; init; }
 }
 
+/// <summary>A value settled records hold for a choice field that is not among its choices
+/// (<see cref="LowlineEngine.UnlistedValues"/>).</summary>
+public sealed record UnlistedValue
+{
+    /// <summary>The field's name.</summary>
+    [JsonPropertyName("field")] public required string Field { get; init; }
+
+    /// <summary>The value, by today's codes.</summary>
+    [JsonPropertyName("value")] public required string Value { get; init; }
+
+    /// <summary>How many records hold it.</summary>
+    [JsonPropertyName("records")] public int Records { get; init; }
+}
+
 /// <summary>What a host may send on about how its answers went (<see cref="LowlineEngine.Aggregate"/>): the usage
 /// counts of its settled records, cut by the ISO week each decision was first settled in and the form version it was
 /// settled on. No value, text, settler or record id is in it; the engine sends it nowhere — whether to share it is the
@@ -897,6 +911,7 @@ public sealed record Staleness(string Reason, JsonElement? Detail = null);
 [JsonSerializable(typeof(LowlineAggregate))]
 [JsonSerializable(typeof(LowlineSharedCounts))]
 [JsonSerializable(typeof(UnkeptPromise[]))]
+[JsonSerializable(typeof(UnlistedValue[]))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Attestation))]
 [JsonSerializable(typeof(Draft))]
