@@ -525,6 +525,13 @@ public sealed class FormsTests
             await inner.AddRecordAsync(scope, record, cancellationToken);
         }
 
+        public Task<IReadOnlyList<LowlineScope>> ReadScopesAsync(CancellationToken cancellationToken = default) =>
+            inner.ReadScopesAsync(cancellationToken);
+
+        public Task<IReadOnlyList<string>> ReadRecordIdsAsync(
+            LowlineScope scope, CancellationToken cancellationToken = default) =>
+            inner.ReadRecordIdsAsync(scope, cancellationToken);
+
         public Task<string?> ReadTuningAsync(LowlineScope scope, CancellationToken cancellationToken = default) =>
             inner.ReadTuningAsync(scope, cancellationToken);
 

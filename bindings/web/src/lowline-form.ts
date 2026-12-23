@@ -68,6 +68,12 @@ export class LowlineForm extends LitElement {
   @property({ attribute: false }) words: FormdownUI['words'] = {}
 
   /**
+   * What becomes of HTML written in the form's body, as formdown takes it: `trust` (the default) renders it, for a form
+   * you or your team wrote; `escape` shows it as text, for a form someone else wrote.
+   */
+  @property({ attribute: 'body-html' }) bodyHtml: FormdownUI['bodyHtml'] = 'trust'
+
+  /**
    * Whether a suggestion the engine allows to go in unasked is put in as the field's starting value. Off by default: a
    * value in a field reads as the person's own, so a suggestion stays beside the field until the person takes it. A host
    * that turns it on puts values in before anyone looks, and a value put in and saved unchanged is settled as taken.
@@ -155,6 +161,7 @@ export class LowlineForm extends LitElement {
       .content=${this.content}
       .data=${this.data}
       .words=${this.words}
+      .bodyHtml=${this.bodyHtml}
       .fieldStates=${this.fieldStates}
       @formdown-change=${this.changed}
       @formdown-suggestion-pick=${this.picked}

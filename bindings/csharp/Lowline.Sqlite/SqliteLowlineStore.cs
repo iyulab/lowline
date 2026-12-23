@@ -193,6 +193,39 @@ public sealed class SqliteLowlineStore : ILowlineStore
         forget.Parameters.AddWithValue("$id", id);
         return await forget.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<LowlineScope>> ReadScopesAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var read = connection.CreateCommand();
+        read.CommandText = "SELECT DISTINCT form, space FROM lowline_records";
+        await using var rows = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var scopes = new List<LowlineScope>();
+        while (await rows.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            scopes.Add(new LowlineScope(rows.GetString(0), rows.GetString(1)));
+        }
+
+        return scopes;
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<string>> ReadRecordIdsAsync(
+        LowlineScope scope, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var read = Command(
+            connection, "SELECT DISTINCT id FROM lowline_records WHERE form = $form AND space = $space", scope);
+        await using var rows = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var ids = new List<string>();
+        while (await rows.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            ids.Add(rows.GetString(0));
+        }
+
+        return ids;
+    }
 }
 
 /// <summary>Keeping a host's records in SQLite.</summary>
