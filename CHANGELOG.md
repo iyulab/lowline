@@ -17,6 +17,9 @@ All notable changes to this project are written here. The format follows
 
 ### Changed
 
+- .NET: `Lowline.Sqlite` and `Lowline.Extensions.AI` name `Lowline` at exactly their own version; update the packages
+  together, and NuGet warns (`NU1608`) when they differ. **`Lowline.Sqlite` 0.17.0 and earlier named only a minimum**, so updating
+  `Lowline` alone builds but cannot load the older store, which lacks the two new methods — take both at this version.
 - A field left without a suggestion because a value it must not miss (`mustCatch`) was settled before under one of the
   record's values that key it now says so: `must-catch` — Rust `Abstain::MustCatch`, .NET `Abstain.MustCatch`, and a note in the web
   package's English and Korean strings. It was reported as `unsure` before, though the records may be quite sure; which

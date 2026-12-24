@@ -1,0 +1,13 @@
+<Project>
+  <!-- The packages here implement and call each other's interfaces and share one version line, so a package names its
+       siblings at exactly its own version: with a plain minimum, updating `Lowline` alone restores and builds, and fails
+       when a store written for the older interface is loaded. NuGet has no property for this; `_ProjectReferencesWithVersions`
+       is the pack target's own list, so the release checks the packed result. -->
+  <Target Name="PinSiblingPackages" BeforeTargets="GenerateNuspec" DependsOnTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_SiblingPackage Include="@(_ProjectReferencesWithVersions)" />
+      <_ProjectReferencesWithVersions Remove="@(_ProjectReferencesWithVersions)" />
+      <_ProjectReferencesWithVersions Include="@(_SiblingPackage)" ProjectVersion="[%(_SiblingPackage.ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
+</Project>

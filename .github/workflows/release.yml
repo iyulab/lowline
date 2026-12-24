@@ -192,6 +192,12 @@ jobs:
             dotnet pack "bindings/csharp/$project/$project.csproj" -c Release -o packages
           done
           unzip -l "packages/Lowline.${{ needs.check.outputs.version }}.nupkg" | grep -E "runtimes/|THIRD-PARTY-NOTICES"
+          # A sibling is named at exactly this version (Directory.Build.targets).
+          for project in Lowline.Sqlite Lowline.Extensions.AI; do
+            unzip -p "packages/$project.${{ needs.check.outputs.version }}.nupkg" "$project.nuspec" \
+              | grep -F 'id="Lowline" version="[${{ needs.check.outputs.version }}]"' \
+              || { echo "::error::$project does not name Lowline at exactly this version"; exit 1; }
+          done
 
       - name: Pack the form element
         working-directory: bindings/web
