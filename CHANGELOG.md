@@ -27,6 +27,8 @@ All notable changes to this project are written here. The format follows
 - A draft that says a suggestion was shown or held back for a field the form does not have is refused, and nothing is
   learned. The name was dropped before, and the value saved for the field that was meant counted as entered with
   nothing in view. Applies to Rust, the C ABI and .NET; what `<lowline-form>` sends is unaffected.
+- The C ABI's version is 11: an older library would read past `revisions` without a word. Use the native library built with
+  your binding.
 
 ### Fixed
 
