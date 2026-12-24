@@ -19,7 +19,7 @@ internal static unsafe partial class Native
     internal const byte SettledByApplication = 1;
 
     /// <summary>The version of the C ABI this binding was built for (<c>LOWLINE_ABI_VERSION</c>).</summary>
-    internal const uint AbiVersion = 9;
+    internal const uint AbiVersion = 10;
 
     private static volatile bool _compatible;
 

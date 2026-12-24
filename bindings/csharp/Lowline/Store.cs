@@ -33,6 +33,15 @@ public interface ILowlineStore
 
     /// <summary>Removes the scope's record of id <paramref name="id"/> — every line of it — if it holds one.</summary>
     Task<bool> ForgetAsync(LowlineScope scope, string id, CancellationToken cancellationToken = default);
+
+    /// <summary>Every scope that holds a record, in no order; one that holds only a tuning is not among them. With
+    /// <see cref="ReadRecordIdsAsync"/>, for a host to find the records whose source is gone from its own tables and
+    /// forget them (<see cref="LowlineForms.ForgetAsync"/>).</summary>
+    Task<IReadOnlyList<LowlineScope>> ReadScopesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The ids of the scope's records, in no order and without reading the records: each once, however many
+    /// times it was settled. Ids that differ only in case are different records.</summary>
+    Task<IReadOnlyList<string>> ReadRecordIdsAsync(LowlineScope scope, CancellationToken cancellationToken = default);
 }
 
 /// <summary>An <see cref="ILowlineStore"/> held in memory — for tests, and for a host that learns afresh each run.
@@ -114,6 +123,36 @@ public sealed class InMemoryLowlineStore : ILowlineStore
         lock (kept)
         {
             return Task.FromResult(kept.Records.RemoveAll(r => r.Id == id) > 0);
+        }
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<LowlineScope>> ReadScopesAsync(CancellationToken cancellationToken = default)
+    {
+        var holding = new List<LowlineScope>();
+        foreach (var (scope, kept) in _scopes)
+        {
+            lock (kept)
+            {
+                if (kept.Records.Count > 0)
+                {
+                    holding.Add(scope);
+                }
+            }
+        }
+
+        return Task.FromResult<IReadOnlyList<LowlineScope>>(holding);
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<string>> ReadRecordIdsAsync(
+        LowlineScope scope, CancellationToken cancellationToken = default)
+    {
+        var kept = Of(scope);
+        lock (kept)
+        {
+            return Task.FromResult<IReadOnlyList<string>>(
+                [.. kept.Records.Select(r => r.Id).Distinct(StringComparer.Ordinal)]);
         }
     }
 

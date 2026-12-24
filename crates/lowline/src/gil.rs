@@ -1070,7 +1070,9 @@ fn answered(
             ..Proposal::abstain(name, Abstain::NeedsJudgement)
         };
     }
-    let why = if answer.candidates.is_empty() {
+    let why = if answer.caught {
+        Abstain::MustCatch
+    } else if answer.candidates.is_empty() {
         Abstain::NoEvidence
     } else {
         Abstain::Unsure
@@ -1481,6 +1483,9 @@ mod tests {
             why(answer(vec![candidate("kim", false)]), None),
             Some(Abstain::Unsure)
         );
+        let mut caught = answer(vec![candidate("kim", false)]);
+        caught.caught = true;
+        assert_eq!(why(caught, None), Some(Abstain::MustCatch));
         let lee = ["lee".to_owned()];
         assert_eq!(
             why(answer(vec![candidate("kim", true)]), Some(&lee)),

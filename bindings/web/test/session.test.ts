@@ -96,11 +96,13 @@ describe('Session', () => {
     }
     const unsure: Proposal = { ...asking, field: 'site', abstain: 'unsure' }
     const off: Proposal = { ...asking, field: 'note', abstain: 'off' }
-    const round = new Session('r', {}, 0.05, never).apply([asking, unsure, off], {})
+    const held: Proposal = { ...asking, field: 'route', abstain: 'must-catch', asks: [] }
+    const round = new Session('r', {}, 0.05, never).apply([asking, unsure, off, held], {})
     expect(round.fieldStates).toEqual({
       owner: { note: 'Needs your judgement — the records cannot tell' },
       site: { note: 'No suggestion — the records are not sure enough' },
       note: { note: 'Yours to decide — this form suggests nothing here' },
+      route: { note: 'Yours to check — a value not to be missed was settled in a record like this' },
     })
     expect(round.prefill).toEqual({})
 

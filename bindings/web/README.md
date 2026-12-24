@@ -25,6 +25,7 @@ routes — the contract at the end of this page, which a host implements over th
 | `promise-rate` | How often a suggestion's promise — right *n* times in 10 like it, rounded down — is shown beside it, from 0 to 1. Off (0) by default; the draw goes into the record, so showing it can be measured before it is turned on for everyone. |
 | `strings` | The words said beside the decided fields, in the host's language: `englishStrings` by default, `koreanStrings` in the package; another language is an object of the same shape (`Strings`). |
 | `words` | The words formdown shows of its own (a field's «other» choice), given to it as they are; `@formdown/core/words/ko` holds Korean ones. |
+| `body-html` | What becomes of HTML written in the form’s body: `trust` (the default) renders it, for a form you or your team wrote; `escape` shows it as text, for a form someone else wrote. |
 | `settled-by` | Who is writing, as an opaque id the host gives — one person, one id, never a name. Sent with the save when set. |
 | `batch` | The batch the record is written in, when several come at once from one source. Sent with the save when set. |
 

@@ -68,6 +68,29 @@ public sealed class SqliteTests : IDisposable
         (await store.ReadRecordsAsync(Seoul, Ct)).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_store_says_which_scopes_hold_records_and_their_ids(bool sqlite)
+    {
+        ILowlineStore store = sqlite ? new SqliteLowlineStore(Connection) : new InMemoryLowlineStore();
+        (await store.ReadScopesAsync(Ct)).Should().BeEmpty();
+
+        await store.AddRecordAsync(Seoul, At("a", 1), Ct);
+        await store.AddRecordAsync(Seoul, At("A", 2), Ct);
+        await store.AddRecordAsync(Seoul, At("a", 3), Ct);
+        await store.AddRecordAsync(Busan, At("c", 4), Ct);
+        // A scope with a tuning and no record holds nothing to forget.
+        await store.WriteTuningAsync(new LowlineScope("intake", "jeju"), "{}", Ct);
+
+        (await store.ReadScopesAsync(Ct)).Should().BeEquivalentTo([Seoul, Busan]);
+        (await store.ReadRecordIdsAsync(Seoul, Ct)).Should().BeEquivalentTo("a", "A");
+        (await store.ReadRecordIdsAsync(new LowlineScope("intake", "jeju"), Ct)).Should().BeEmpty();
+
+        await store.ForgetAsync(Busan, "c", Ct);
+        (await store.ReadScopesAsync(Ct)).Should().Equal(Seoul);
+    }
+
     [Fact]
     public async Task A_database_keyed_by_id_is_made_again_keeping_its_records()
     {
