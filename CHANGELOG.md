@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-25
+
 ### Added
 
 - .NET: `Draft`, the account of what a form showed, as a type — `Show` a proposal, `Decline`, `Hold` for a check, and the
