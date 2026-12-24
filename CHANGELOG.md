@@ -6,6 +6,13 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The README's web host names the two namespaces it needs, and says that thresholds chosen with `Choose` are put in with
+  `Restore` before `Report` reads them. Followed as written, the first did not build and the second found `null`.
+- .NET: the package's README takes a host with no web page from its first record to a suggestion taken, with the draft
+  such a host sends. The tests build and run that code.
+
 ## [0.18.0] - 2026-12-24
 
 ### Added

@@ -30,6 +30,9 @@ one element on the page. The reference host in [`samples/aspnet`](samples/aspnet
 same routes, and `LowlineJson` is the engine's own wire shape for what it returns.
 
 ```csharp
+using Lowline.Sample;   // the copied LowlineEndpoints.cs, until you give it a namespace of your own
+using Lowline.Sqlite;   // UseSqlite, from the package Lowline.Sqlite
+
 builder.Services.AddLowline(o => o
     .UseSqlite("Data Source=lowline.db")       // where the confirmed records are kept
     .Form("intake", intakeDefinition));        // the form: its fields, as JSON or as formdown's getSchema()
@@ -140,7 +143,8 @@ record keeps its id, comes back with the second person's `settled_by`, and its v
 settles is then readable from the answers alone. Which second person to ask is the host's.
 
 Before putting the engine in front of people, a host can see how it would have done on the records it already has:
-make the lines with `LowlineEngine.Record`, choose thresholds on them with `Choose`, and read `Report`.
+make the lines with `LowlineEngine.Record`, choose thresholds on them with `Choose`, put them in with `Restore`, and read
+`Report`. [`bindings/csharp`](bindings/csharp) shows it, and a host with no web page from its first record to a suggestion taken.
 
 Set the element's `content` to the form's formdown text. While a record is written, the element asks what to show
 for the fields the engine decides, draws each suggestion in its field with what it rests on, and keeps the account of
