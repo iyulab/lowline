@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using Lowline.Sqlite;
 
@@ -110,5 +109,16 @@ public sealed class ReadmeTests : IDisposable
 
     private static string[] Lines(string file) => File.ReadAllText(file).ReplaceLineEndings("\n").Split('\n');
 
-    private static string Here([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
+    /// <summary>This project's folder, found from where the tests run: a deterministic build does not keep source paths.
+    /// </summary>
+    private static string Here()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "ReadmeTests.cs")))
+        {
+            folder = folder.Parent ?? throw new InvalidOperationException("The tests run outside their project's folder.");
+        }
+
+        return folder.FullName;
+    }
 }
