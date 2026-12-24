@@ -95,6 +95,8 @@ public sealed class DraftTests
         Kind(Settled(new Draft(Saved("kim")), "kim")).Should().Be("Restore");
         Kind(Settled(new Draft(Saved("kim")), "lee")).Should().Be("Enter");
         Kind(Settled(new Draft(Saved("kim")), null)).Should().Be("Revert");
+        Kind(Settled(new Draft(Saved("")), null)).Should().BeNull("a field opened empty and left empty was not emptied");
+        Kind(Settled(Draft.Parse("""{ "opened": { "owner": "" } }"""), null)).Should().BeNull("nor when a page sent it so");
     }
 
     [Fact]

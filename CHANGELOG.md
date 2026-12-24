@@ -22,6 +22,9 @@ All notable changes to this project are written here. The format follows
 
 ### Fixed
 
+- A field a draft lists as opened empty (`"opened": { "owner": "" }`) and that is saved empty is not settled. It was
+  recorded as emptied by the person (`Revert`). `<lowline-form>` and Rust's `Draft::reopen` leave empty values out and were
+  not affected.
 - The README's web host names the two namespaces it needs, and says that thresholds chosen with `Choose` are put in with
   `Restore` before `Report` reads them. Followed as written, the first did not build and the second found `null`.
 - .NET: the package's README takes a host with no web page from its first record to a suggestion taken, with the draft

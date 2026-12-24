@@ -704,7 +704,8 @@ impl Draft {
         saved: Option<&FieldValue>,
         by: SettledBy,
     ) -> Option<Settlement> {
-        let opened = self.opened.get(field);
+        // A draft read from JSON may list the fields it opened empty; an empty field held nothing.
+        let opened = self.opened.get(field).filter(|v| !v.is_blank());
         let track = self.fields.get(field);
         let in_view = match by {
             SettledBy::Person => track.and_then(|t| t.shown.as_ref()),

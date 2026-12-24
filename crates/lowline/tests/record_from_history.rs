@@ -241,3 +241,14 @@ fn a_suggestion_in_the_draft_for_a_field_the_form_does_not_have_is_refused() {
         .settle("r1", &saved(), &reached, SettledBy::Person, 5)
         .unwrap();
 }
+
+#[test]
+fn a_field_opened_empty_and_left_empty_is_not_settled() {
+    let draft: Draft =
+        serde_json::from_str(r#"{ "opened": { "owner": " ", "tags": [""] } }"#).unwrap();
+    let customer = BTreeMap::from([("customer".to_owned(), FieldValue::from("Acme"))]);
+    let made = engine()
+        .settle("r1", &customer, &draft, SettledBy::Person, 5)
+        .unwrap();
+    assert!(made.settlements.is_empty());
+}
