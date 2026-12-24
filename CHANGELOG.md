@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
 ### Added
 
 - .NET: a store says what it holds — `ILowlineStore.ReadScopesAsync`, every scope with a record, and `ReadRecordIdsAsync`,
