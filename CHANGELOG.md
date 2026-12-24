@@ -6,12 +6,26 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- .NET: `Draft`, the account of what a form showed, as a type — `Show` a proposal, `Decline`, `Hold` for a check, and the
+  times, order, settler and batch. A host with a form of its own no longer writes the JSON by hand, where a misspelt name
+  was read past and a suggestion taken was recorded as a value typed unprompted.
+
+### Changed
+
+- .NET: `Settle`, `SettleAsync` and `Record` take a `Draft` where they took its JSON. **Breaking:** pass
+  `Draft.Parse(json)` for a draft a page sent, or bind a `Draft` in the request type; `null` still says nothing was shown.
+- A draft that says a suggestion was shown or held back for a field the form does not have is refused, and nothing is
+  learned. The name was dropped before, and the value saved for the field that was meant counted as entered with
+  nothing in view. Applies to Rust, the C ABI and .NET; what `<lowline-form>` sends is unaffected.
+
 ### Fixed
 
 - The README's web host names the two namespaces it needs, and says that thresholds chosen with `Choose` are put in with
   `Restore` before `Report` reads them. Followed as written, the first did not build and the second found `null`.
 - .NET: the package's README takes a host with no web page from its first record to a suggestion taken, with the draft
-  such a host sends. The tests build and run that code.
+  such a host keeps. The tests build and run that code.
 
 ## [0.18.0] - 2026-12-24
 

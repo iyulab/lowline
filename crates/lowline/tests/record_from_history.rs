@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 
 use lowline::gil::{Engine, Tune};
-use lowline::{Draft, Field, FieldKind, FieldValue, Form, Inference, SettledBy, SettlementKind};
+use lowline::{
+    Draft, Field, FieldKind, FieldValue, Form, Inference, SettledBy, SettlementKind, Suggestion,
+};
 
 fn engine() -> Engine {
     let mut tags = Field::choice("tags", ["urgent", "billing", "repeat"]);
@@ -206,4 +208,36 @@ fn a_refusal_names_the_field_and_why() {
             (field, reason, value)
         );
     }
+}
+
+#[test]
+fn a_suggestion_in_the_draft_for_a_field_the_form_does_not_have_is_refused() {
+    let mut engine = engine();
+    let nothing = BTreeMap::new();
+    let no_checks = BTreeMap::new();
+    let mut shown = Draft::new();
+    shown.show("ownr", Suggestion::new("kim"));
+    let mut held = Draft::new();
+    held.hold("ownr", 0.05);
+    for draft in [&shown, &held] {
+        let refused = engine
+            .settle("r1", &saved(), draft, SettledBy::Person, 5)
+            .unwrap_err();
+        assert_eq!(
+            (refused.field.as_str(), refused.reason),
+            ("ownr", lowline::gil::RefusedReason::NotOnForm)
+        );
+        let recorded = engine.record("r1", &saved(), &nothing, &no_checks, Some(draft), 5);
+        assert_eq!(recorded.unwrap_err(), refused);
+    }
+    assert_eq!(engine.settled(), 0, "nothing is learned");
+
+    // A form reports when a person reached any of its fields, and in what order the values came: those are no suggestions.
+    let mut reached = Draft::new();
+    reached.reach("customer", 1);
+    reached.reach("elsewhere", 2);
+    reached.arrived("customer");
+    engine
+        .settle("r1", &saved(), &reached, SettledBy::Person, 5)
+        .unwrap();
 }

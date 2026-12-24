@@ -111,7 +111,7 @@ probability it was drawn to be displayed with), for an answer shown — a check'
 element displays it only when the host sets `promise-rate` — as a count out of ten, rounded down, for that share of
 suggestions drawn at random — and otherwise says it did not (`shown: false` at probability 0). A host with its own form
 that displays it says so with
-`Draft::show_promise` (Rust) or the draft's `promise_shown` (`PromiseShown.Always`, .NET); one that wants to tell whether
+`Draft::show_promise` (Rust) or `Draft.ShowPromise` (.NET); one that wants to tell whether
 displaying the promise changes how people settle draws it at random with `PromiseDisplay`, field by field, before looking
 at the answer. A draft whose outcome its probability rules out — displayed at 0, not displayed at 1 — is refused.
 
@@ -125,7 +125,7 @@ that gives its form a `formVersion` in the definition has every record carry it 
 code lists, changed when a value comes to mean something else, not when a label does. A draft that reports none of it
 gives the record it always did. In Rust the draft's `show_proposed`, `hold_proposed`, `open_at`, `save_at`, `reach`,
 `arrived`, `settled_by` and `in_batch` take the same reports, and `gil::annotate` writes them into a record built with
-`gil::record`.
+`gil::record`; in .NET `Draft` has the same (`Show`, `Hold`, `OpenAt`, `SaveAt`, `Reach`, `Arrived`, `Settler`, `Batch`).
 
 What the answers came to is read from those lines: `Engine::usage` (`LowlineEngine.Usage` in .NET) counts, by field and
 without any content, how often an answer was offered, how people settled it (taken, changed, turned down, checked), and

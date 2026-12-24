@@ -321,7 +321,7 @@ fn refusals_come_back_as_a_status_and_a_message_before_anything_changes() {
     );
     assert_eq!(
         last_error(),
-        "record 'r' has a value for 'colour', which the form does not have"
+        "record 'r' names 'colour', which the form does not have"
     );
     assert_eq!(unsafe { lowline_engine_settled(engine) }, 0);
     let cut = "\n{\"id\":";

@@ -9,8 +9,6 @@ and arm64); a build in this repository binds the one cargo builds here (`cargo b
 needs nothing else:
 
 ```csharp
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Lowline;
 using Lowline.Sqlite;
 
@@ -43,25 +41,20 @@ var owner = (await forms.ProposeAsync(scope, "r-20", values)).Single(p => p.Fiel
 Console.WriteLine(owner.Suggestion is { } s ? $"{s.Value}, right {owner.Promise:P0} of the time" : $"nothing: {owner.Abstain}");
 
 // The person took it. The draft says what was in view, so taking it is not counted as typing it unprompted.
-var draft = new JsonObject
-{
-    ["fields"] = new JsonObject
-    {
-        ["owner"] = new JsonObject
-        {
-            ["shown"] = new JsonObject { ["value"] = owner.Suggestion!.Value },
-            ["layer"] = JsonSerializer.SerializeToNode(owner.Layer),
-            ["promise"] = owner.Promise,
-        },
-    },
-};
-values["owner"] = owner.Suggestion.Value;
-await forms.SettleAsync(scope, "r-20", values, draft.ToJsonString());
+var draft = new Draft();
+draft.Show(owner);
+values["owner"] = owner.Suggestion!.Value;
+await forms.SettleAsync(scope, "r-20", values, draft);
 ```
 
-`draft` is what the form reports of itself. For each field that had a suggestion in view it holds `shown`, with the
-`layer` and `promise` the proposal came with; `"declined": true` says the person turned it down. A web page need not
-build it: [`<lowline-form>`](https://github.com/iyulab/lowline/tree/main/bindings/web) keeps it.
+`Draft` is what the form reports of itself: `Show` when a proposal comes into view, `Decline` when the person turns it
+down, `Hold` when its answer is held back for a check (`Recheck`). A record opened again to be changed starts from what it
+held — `new Draft(values)`. The rest is optional: the times (`OpenAt`, `Reach`, `SaveAt`), the order values arrived in
+(`Arrived`), whether a promise was displayed (`ShowPromise`), `Settler` and `Batch`. A draft that says a suggestion was
+shown for a field the form does not have is refused, and nothing is learned.
+
+A web page need not build one: [`<lowline-form>`](https://github.com/iyulab/lowline/tree/main/bindings/web) keeps it and
+sends it as JSON. `Draft.Parse` reads that, and a request type can hold a `Draft` as it is.
 
 Before any of that, a host can ask how the engine would have done on the records it already has:
 

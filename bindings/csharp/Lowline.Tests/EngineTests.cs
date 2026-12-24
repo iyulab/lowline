@@ -38,15 +38,12 @@ public sealed class EngineTests
 
     /// <summary>A draft in which <paramref name="value"/> was shown for <paramref name="field"/> — the account the form
     /// element keeps while a record is written.</summary>
-    internal static string Shown(string field, string value) =>
-        new JsonObject
-        {
-            ["opened"] = new JsonObject(),
-            ["fields"] = new JsonObject
-            {
-                [field] = new JsonObject { ["shown"] = new JsonObject { ["value"] = value }, ["declined"] = false },
-            },
-        }.ToJsonString();
+    internal static Draft Shown(string field, string value)
+    {
+        var draft = new Draft();
+        draft.Show(field, new Suggestion(value));
+        return draft;
+    }
 
     [Fact]
     public void A_record_settled_elsewhere_becomes_the_line_to_store()
@@ -79,11 +76,11 @@ public sealed class EngineTests
         // What the screen says of itself: who settled and the batch, and nothing drawn for a check.
         const string draft = """{ "opened": {}, "fields": {}, "by": "screen-1", "batch": "screen-batch" }""";
 
-        var stands = JsonNode.Parse(engine.Settle("a", saved, draft, SettledBy.Person, Start).Json)!;
+        var stands = JsonNode.Parse(engine.Settle("a", saved, Draft.Parse(draft), SettledBy.Person, Start).Json)!;
         stands["settled_by"]!["owner"]!.GetValue<string>().Should().Be("screen-1");
 
         var attested = JsonNode.Parse(engine.Settle(
-            "b", saved, draft, SettledBy.Person, Start,
+            "b", saved, Draft.Parse(draft), SettledBy.Person, Start,
             new Attestation { Settler = "server-9", Held = new Dictionary<string, double> { ["owner"] = 0.05 } }).Json)!;
         attested["settled_by"]!["owner"]!.GetValue<string>().Should().Be("server-9");
         attested["batch"].Should().BeNull("the host vouched for no batch, and the screen's is not kept");
@@ -92,7 +89,7 @@ public sealed class EngineTests
 
         var settled = engine.Settled;
         var refused = () => engine.Settle(
-            "c", saved, draft, SettledBy.Person, Start,
+            "c", saved, Draft.Parse(draft), SettledBy.Person, Start,
             new Attestation { Held = new Dictionary<string, double> { ["owner"] = 1.5 } });
         refused.Should().Throw<ArgumentException>().WithMessage("*probability*");
         engine.Settled.Should().Be(settled, "nothing is learned from a refused save");
@@ -101,7 +98,7 @@ public sealed class EngineTests
         foreach (var bad in new[] { double.NaN, double.PositiveInfinity })
         {
             var notANumber = () => engine.Settle(
-                "d", saved, draft, SettledBy.Person, Start,
+                "d", saved, Draft.Parse(draft), SettledBy.Person, Start,
                 new Attestation { Held = new Dictionary<string, double> { ["owner"] = bad } });
             notANumber.Should().Throw<ArgumentException>().WithMessage("*not a probability above 0*");
         }
@@ -145,7 +142,7 @@ public sealed class EngineTests
             new Dictionary<string, FieldValue> { ["customer"] = "Beta", ["owner"] = "lee" },
             new Dictionary<string, SettlementKind> { ["owner"] = SettlementKind.Accept },
             Start,
-            draft: draft);
+            draft: Draft.Parse(draft));
 
         engine.Settled.Should().Be(0);
         var record = JsonNode.Parse(made.Json)!;
@@ -224,12 +221,12 @@ public sealed class EngineTests
         var draft = "{ \"fields\": { \"owner\": { \"shown\": { \"value\": \"lee\" }, \"layer\": \"key\", "
             + "\"promise\": 0.9, \"promise_shown\": " + drawn + " } } }";
         var saved = new Dictionary<string, FieldValue> { ["customer"] = "Beta", ["owner"] = "lee" };
-        var record = JsonNode.Parse(engine.Settle("a", saved, draft, SettledBy.Person, Start).Json)!;
+        var record = JsonNode.Parse(engine.Settle("a", saved, Draft.Parse(draft), SettledBy.Person, Start).Json)!;
         record["promise_shown"]!["owner"]!["shown"]!.GetValue<bool>().Should().BeFalse();
         record["promise_shown"]!["owner"]!["probability"]!.GetValue<double>().Should().Be(0.25);
 
         // A draw its probability rules out is refused with the draft.
-        var impossible = () => engine.Settle("b", saved, draft.Replace("0.25", "1"), SettledBy.Person, Start);
+        var impossible = () => engine.Settle("b", saved, Draft.Parse(draft.Replace("0.25", "1")), SettledBy.Person, Start);
         impossible.Should().Throw<ArgumentException>().WithMessage("*not possible*");
     }
 
@@ -318,8 +315,8 @@ public sealed class EngineTests
         fresh.Stale.Should().Be(new Staleness("untuned"), "the prior is not the engine's own tuning");
 
         // Taken, the prior's promise is kept apart on the record and counted apart.
-        var taken = "{ \"fields\": { \"owner\": { \"shown\": { \"value\": \"kim\" }, \"layer\": \"key\", "
-            + "\"promise\": 0.9, \"prior\": \"40 sample records\" } } }";
+        var taken = new Draft();
+        taken.Show(shown[0] with { Promise = 0.9 });
         var acme = new Dictionary<string, FieldValue> { ["customer"] = "Acme", ["owner"] = "kim" };
         var record = fresh.Settle("taken", acme, taken, SettledBy.Person, Start).Json;
         JsonNode.Parse(record)!["promises_carried"]!.AsArray().Select(n => (string)n!).Should().Equal("owner");
@@ -373,7 +370,7 @@ public sealed class EngineTests
         var saved = engine.Settle(
             "new",
             new Dictionary<string, FieldValue> { ["customer"] = "Beta", ["owner"] = "lee" },
-            draft,
+            Draft.Parse(draft),
             SettledBy.Person,
             Start);
 
@@ -513,7 +510,7 @@ public sealed class EngineTests
         using var engine = LowlineEngine.Create(Intake);
         var foreign = () => engine.Learn([@"{""id"":""r"",""settled_at"":0,""values"":{""colour"":""red""}}"]);
         foreign.Should().Throw<ArgumentException>()
-            .WithMessage("record 'r' has a value for 'colour', which the form does not have");
+            .WithMessage("record 'r' names 'colour', which the form does not have");
         engine.Settled.Should().Be(0);
     }
 

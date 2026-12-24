@@ -804,6 +804,7 @@ pub unsafe extern "C" fn lowline_engine_offer(
 /// the application (`LOWLINE_SETTLED_BY_…`) at `settled_at`, learns it, and gives back the record to store: one Gil
 /// record as JSON, the line [`lowline_engine_learn`] reads back. Refused, with nothing learned, for a value the form does
 /// not hold: a field it does not have, several values for one that takes one, a value none of a choice field's choices —
+/// for a draft that says a suggestion was shown or held back for a field it does not have,
 /// and for an `attest` that says a field was drawn for a check which the form does not decide, or with a probability
 /// that is not above 0 and at most 1.
 ///

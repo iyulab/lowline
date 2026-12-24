@@ -96,7 +96,7 @@ public sealed class WebTests : IAsyncDisposable
             {
                 id = "new",
                 saved = new { customer = "Beta", owner = "lee" },
-                draft = JsonNode.Parse(EngineTests.Shown("owner", "lee")),
+                draft = EngineTests.Shown("owner", "lee"),
             },
             "seoul");
         using var settled = await client.SendAsync(settle, Ct);
@@ -233,7 +233,7 @@ public sealed class WebTests : IAsyncDisposable
                 {
                     id = "new",
                     saved = new { customer = "Beta", owner = "kim" },
-                    draft = JsonNode.Parse(EngineTests.Shown("owner", "lee")),
+                    draft = EngineTests.Shown("owner", "lee"),
                 },
                 "seoul"),
             Ct);

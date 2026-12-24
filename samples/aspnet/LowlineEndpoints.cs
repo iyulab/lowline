@@ -175,14 +175,11 @@ public static class LowlineEndpoints
         await RespondAsync(context, async () =>
         {
             var scope = new LowlineScope(form, options.Space(context));
-            var draft = request.Draft is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } kept
-                ? kept.GetRawText()
-                : null;
             var attestation = options.Attest is { } attest
                 ? await attest(context, form, request.Id, context.RequestAborted).ConfigureAwait(false)
                 : null;
             var settled = await forms.SettleAsync(
-                    scope, request.Id, saved, draft, SettledBy.Person, attestation, context.RequestAborted)
+                    scope, request.Id, saved, request.Draft, SettledBy.Person, attestation, context.RequestAborted)
                 .ConfigureAwait(false);
             await context.Response.WriteAsJsonAsync(
                     new SettleResponse(settled.Id, settled.SettledAt), WebJson.Default.SettleResponse,
@@ -337,7 +334,7 @@ internal sealed record ProposeRequest(
 internal sealed record SettleRequest(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("saved")] Dictionary<string, FieldValue>? Saved,
-    [property: JsonPropertyName("draft")] JsonElement? Draft);
+    [property: JsonPropertyName("draft")] Draft? Draft);
 
 internal sealed record FillRequest(
     [property: JsonPropertyName("values")] Dictionary<string, FieldValue> Values,

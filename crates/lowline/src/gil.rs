@@ -467,7 +467,7 @@ pub struct Refused {
 #[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 #[non_exhaustive]
 pub enum RefusedReason {
-    /// The form has no such field.
+    /// The form has no such field: a value was given for it, or the draft says a suggestion was shown or held back for it.
     NotOnForm,
     /// Several values for a field that takes one.
     TakesOne,
@@ -515,7 +515,7 @@ impl std::fmt::Display for Refused {
         let value = self.value.as_deref().unwrap_or_default();
         match self.reason {
             RefusedReason::NotOnForm => {
-                write!(f, "has a value for '{field}', which the form does not have")
+                write!(f, "names '{field}', which the form does not have")
             }
             RefusedReason::TakesOne => {
                 write!(f, "has several values for '{field}', which takes one")

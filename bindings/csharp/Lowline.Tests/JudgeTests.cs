@@ -82,18 +82,8 @@ public sealed class JudgeTests
             shown.Score.Should().Be(score);
 
             // The score travels from the proposal into the draft the form sends back, as `promise` does.
-            var draft = new JsonObject
-            {
-                ["fields"] = new JsonObject
-                {
-                    ["owner"] = new JsonObject
-                    {
-                        ["shown"] = new JsonObject { ["value"] = "kim" },
-                        ["layer"] = "judgement",
-                        ["score"] = shown.Score,
-                    },
-                },
-            }.ToJsonString();
+            var draft = new Draft();
+            draft.Show(shown);
             var owner = sure || n % 2 == 0 ? "kim" : "lee";
             records.Add(engine.Settle(
                 $"c{n}",

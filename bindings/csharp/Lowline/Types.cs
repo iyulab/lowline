@@ -807,7 +807,7 @@ public sealed record Refusal
 }
 
 /// <summary>What was wrong with what the engine was given about a field (<see cref="Refusal"/>). The first four are about
-/// a value, which a person may have given; the rest are about how the host says the field was settled. A later version may
+/// a value, which a person may have given — the first also about a suggestion the draft says was shown; the rest are about how the host says the field was settled. A later version may
 /// add one.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<RefusalReason>))]
 public enum RefusalReason
@@ -877,7 +877,7 @@ public enum PriorRefusalKind
 public sealed record Staleness(string Reason, JsonElement? Detail = null);
 
 /// <summary>The wire shapes of what the engine returns — proposals, the report, usage — and of what it reads
-/// (<see cref="Attestation"/>, values), source-generated, for a host that carries them over HTTP or any other
+/// (<see cref="Draft"/>, <see cref="Attestation"/>, values), source-generated, for a host that carries them over HTTP or any other
 /// transport: the web client (<c>@iyulab/lowline-form</c>) reads exactly these. A host serializes with
 /// <c>LowlineJson.Default</c> rather than writing the shape again.</summary>
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -899,5 +899,7 @@ public sealed record Staleness(string Reason, JsonElement? Detail = null);
 [JsonSerializable(typeof(UnkeptPromise[]))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Attestation))]
+[JsonSerializable(typeof(Draft))]
+[JsonSerializable(typeof(PromiseShown))]
 [JsonSerializable(typeof(PriorRefusal))]
 public sealed partial class LowlineJson : JsonSerializerContext;

@@ -1,6 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Lowline.Sqlite;
 
@@ -48,20 +46,10 @@ public sealed class ReadmeTests : IDisposable
         Console.WriteLine(owner.Suggestion is { } s ? $"{s.Value}, right {owner.Promise:P0} of the time" : $"nothing: {owner.Abstain}");
 
         // The person took it. The draft says what was in view, so taking it is not counted as typing it unprompted.
-        var draft = new JsonObject
-        {
-            ["fields"] = new JsonObject
-            {
-                ["owner"] = new JsonObject
-                {
-                    ["shown"] = new JsonObject { ["value"] = owner.Suggestion!.Value },
-                    ["layer"] = JsonSerializer.SerializeToNode(owner.Layer),
-                    ["promise"] = owner.Promise,
-                },
-            },
-        };
-        values["owner"] = owner.Suggestion.Value;
-        await forms.SettleAsync(scope, "r-20", values, draft.ToJsonString());
+        var draft = new Draft();
+        draft.Show(owner);
+        values["owner"] = owner.Suggestion!.Value;
+        await forms.SettleAsync(scope, "r-20", values, draft);
         // </readme>
 
         owner.Suggestion.Value.Should().Be("kim");

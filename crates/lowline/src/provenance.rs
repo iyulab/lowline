@@ -548,6 +548,15 @@ impl Draft {
         Ok(())
     }
 
+    /// The fields the draft says a suggestion was shown or an answer held back for. Fields that only report a time are
+    /// left out: a form reports those for every field a person reaches.
+    pub(crate) fn suggested_for(&self) -> impl Iterator<Item = &str> {
+        self.fields
+            .iter()
+            .filter(|(_, t)| t.shown.is_some() || t.held.is_some() || t.withheld.is_some())
+            .map(|(field, _)| field.as_str())
+    }
+
     /// The answer in view for the field: the suggestion shown, or the one held back for a check.
     pub fn in_view(&self, field: &str) -> Option<&Suggestion> {
         let track = self.fields.get(field)?;

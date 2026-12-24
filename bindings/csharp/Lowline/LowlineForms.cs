@@ -239,7 +239,7 @@ public sealed class LowlineForms : IDisposable
         LowlineScope scope,
         string id,
         IReadOnlyDictionary<string, FieldValue> saved,
-        string? draft,
+        Draft? draft,
         SettledBy by = SettledBy.Person,
         Attestation? attestation = null,
         CancellationToken cancellationToken = default)

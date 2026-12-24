@@ -779,8 +779,8 @@ impl Engine {
     ///
     /// The error ([`Refused`]) names the first thing the form does not hold: a value for a field it does not have, several values
     /// for a field that takes one, a text for a decided field that takes several, a settlement or check for a field it does
-    /// not decide, a check drawn with a probability outside (0, 1], a field both settled and checked, or a check said in `settled` — it carries the
-    /// probability it was drawn with, so it is given in `checks`.
+    /// not decide, a check drawn with a probability outside (0, 1], a field both settled and checked, a check said in `settled` — it carries the
+    /// probability it was drawn with, so it is given in `checks` — or a suggestion in `draft` for a field the form does not have.
     pub fn record(
         &self,
         id: &str,
@@ -791,6 +791,9 @@ impl Engine {
         settled_at: i64,
     ) -> Result<Record, Refused> {
         self.check_saved(id, saved, false)?;
+        if let Some(draft) = draft {
+            self.check_draft(id, draft)?;
+        }
         for (name, kind) in settled {
             if !self
                 .fields
@@ -894,7 +897,8 @@ impl Engine {
     /// ticks since the Unix epoch, UTC. The thresholds are not chosen again here: [`Engine::stale`] says when they should
     /// be. A value the form does not hold is refused ([`Refused`]), and nothing is learned: a field it does not have, several values
     /// for a field that takes one, a text for a decided field that takes several, or a value none of a choice field's
-    /// choices (unless the field also takes others).
+    /// choices (unless the field also takes others). So is a draft that says a suggestion was shown or held back for a field
+    /// the form does not have.
     pub fn settle(
         &mut self,
         id: &str,
@@ -904,6 +908,7 @@ impl Engine {
         settled_at: i64,
     ) -> Result<Record, Refused> {
         self.check_saved(id, saved, true)?;
+        self.check_draft(id, draft)?;
         let decided = self
             .fields
             .iter()
@@ -942,6 +947,19 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Refuses a draft that says a suggestion was shown or held back for a field the form does not have — a misspelt name.
+    /// Read past, it would leave the field that was meant looking as if its value had been entered with nothing in view, and
+    /// such values are what a field's precision is counted on.
+    fn check_draft(&self, id: &str, draft: &Draft) -> Result<(), Refused> {
+        match draft
+            .suggested_for()
+            .find(|name| !self.fields.iter().any(|f| f.field.name == *name))
+        {
+            Some(name) => Err(Refused::new(Some(id), name, RefusedReason::NotOnForm)),
+            None => Ok(()),
+        }
     }
 
     /// Refuses values the form cannot hold, before anything is learned: a field the form does not have, a value in a shape

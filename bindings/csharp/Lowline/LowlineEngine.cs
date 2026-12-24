@@ -487,7 +487,8 @@ public sealed unsafe class LowlineEngine : IDisposable
     /// kept while it was written (what was shown, taken, turned down; <c>null</c> for a record written with nothing
     /// shown) — learns it, and gives back the record to store. A value the form does not hold (a field it does not have,
     /// several values for one that takes one, a value none of a choice field's choices) is refused with
-    /// <see cref="ArgumentException"/>, and nothing is learned. <paramref name="attestation"/>, when the host
+    /// <see cref="ArgumentException"/>, as is a draft that says a suggestion was shown or held back for a field the form does
+    /// not have, and nothing is learned. <paramref name="attestation"/>, when the host
     /// vouches for who settled the record, its batch or which fields were drawn for a check, replaces the draft's own
     /// word on them — the draft is what the form says of itself, which a host that cannot trust the screen does not
     /// take — and a probability that is none, or a field it says was drawn for a check that the form does not decide, is refused as a
@@ -495,7 +496,7 @@ public sealed unsafe class LowlineEngine : IDisposable
     public SettledRecord Settle(
         string id,
         IReadOnlyDictionary<string, FieldValue> saved,
-        string? draft,
+        Draft? draft,
         SettledBy by,
         DateTimeOffset settledAt,
         Attestation? attestation = null)
@@ -503,7 +504,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         var idText = new Utf8(id);
         var savedText = new Utf8(JsonSerializer.Serialize(new Dictionary<string, FieldValue>(saved),
             LowlineJson.Default.DictionaryStringFieldValue));
-        var draftText = new Utf8(draft);
+        var draftText = new Utf8(draft?.ToJson());
         NotNumbers(attestation?.Held, "attested as drawn for a check");
         var attestText = new Utf8(attestation is null
             ? null
@@ -536,7 +537,7 @@ public sealed unsafe class LowlineEngine : IDisposable
     /// the order values arrived in and who settled it; what it does not report is left out, and the record is not
     /// stamped with the form's version. Nothing is learned: hand the records to <see cref="Learn"/>
     /// together, in settlement order. A field with no value saved is not settled.</summary>
-    /// <exception cref="ArgumentException">A value, settlement or check the form does not hold; a check said in
+    /// <exception cref="ArgumentException">A value, settlement, check or suggestion in the draft for what the form does not hold; a check said in
     /// <paramref name="settled"/>, which carries its probability in <paramref name="checks"/>.</exception>
     public SettledRecord Record(
         string id,
@@ -544,7 +545,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         IReadOnlyDictionary<string, SettlementKind>? settled,
         DateTimeOffset settledAt,
         IReadOnlyDictionary<string, double>? checks = null,
-        string? draft = null)
+        Draft? draft = null)
     {
         NotNumbers(checks, "checked");
         var idText = new Utf8(id);
@@ -556,7 +557,7 @@ public sealed unsafe class LowlineEngine : IDisposable
         var checksText = new Utf8(checks is null
             ? null
             : JsonSerializer.Serialize(new Dictionary<string, double>(checks), LowlineJson.Default.DictionaryStringDouble));
-        var draftText = new Utf8(draft);
+        var draftText = new Utf8(draft?.ToJson());
         nuint length;
         string json;
         using (Read())
