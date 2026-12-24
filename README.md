@@ -156,6 +156,8 @@ settled before a change teach by today's codes:
   set out.
 - **A code no change names keeps its meaning**, so name every code that changed, and leave out one your records already
   use in the new sense. The engine does not match codes by their labels.
+- Build the table from the crosswalk the list's provider publishes, not by comparing the two lists: a number that stayed
+  and was given another meaning is in both, so neither the comparison nor `unlisted` shows it.
 - `Engine::unlisted` (`LowlineForms.UnlistedValuesAsync` in .NET) counts the settled codes that, read this way, are not
   among the field's choices: a code withdrawn or renumbered that the table missed. It cannot tell a number that was given
   another meaning, which is still a choice.
