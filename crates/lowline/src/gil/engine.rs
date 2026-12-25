@@ -21,7 +21,7 @@ use crate::value::FieldValue;
 
 /// One form's round with the Gil decider, in one place: the records settled for it learned, its decided fields
 /// answered and shown, a person's save settled and learned from, and its thresholds chosen again when they no longer
-/// stand. Everything a host would otherwise wire from [`schema`], [`proposal`], [`record`] and [`tune`] by hand.
+/// stand. Everything a host would otherwise wire from [`schema()`], [`proposal`], [`record`] and [`tune`] by hand.
 ///
 /// The engine keeps what answers — the schema with its thresholds and the memories — but not the records themselves
 /// nor anything else that outlives the process. Storing them is the host's: it hands the stored records to

@@ -38,7 +38,7 @@ pub struct Cut {
 /// `settled_at` (of two at the same time, the one passed first); every line of that decision goes into its cut, so a
 /// check made later on it is counted as an audit of it.
 ///
-/// `schema` is the form's ([`super::schema`]): a class held back for a check is right when the value settled lies in it,
+/// `schema` is the form's ([`super::schema()`]): a class held back for a check is right when the value settled lies in it,
 /// and the schema says which fields have classes. Records of every form version are read by it.
 pub fn aggregate(schema: &Schema, records: &[Record]) -> Aggregate {
     let mut first: BTreeMap<&str, (i64, usize)> = BTreeMap::new();

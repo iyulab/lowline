@@ -1,9 +1,26 @@
 //! The engine's form and settlements in the decider's vocabulary — [Gil](https://crates.io/crates/iyulab-gil).
 //!
-//! A host that answers with Gil hands it the [`gil::schema::Schema`] made from the resolved form ([`schema`]) and, when
+//! A host that answers with Gil hands it the [`gil::schema::Schema`] made from the resolved form ([`schema()`]) and, when
 //! a record is saved, the settlement of each decided field ([`Settlement::to_gil`]). What Gil answers for a field becomes
 //! the [`Proposal`] the host shows ([`proposal`]). [`Engine`] does all of it for one form, keeping the schema and the
 //! memories between calls, so that a host only stores what it is handed back.
+//!
+//! The modules of Gil whose types are taken or handed back here are here too, under their own names — `lowline::gil::replay`
+//! is `gil::replay` — so a host names those types with no dependency on Gil of its own, whose version could differ from the
+//! one the engine uses. The [`SettlementKind`](gil::schema::SettlementKind) a [`Record`] holds is Gil's;
+//! [`crate::SettlementKind`] is what a form reports, and turns into it:
+//!
+//! ```
+//! use lowline::gil::{Record, Tune, replay::ThresholdRule, schema::SettlementKind};
+//!
+//! let mut record = Record { id: "r1".into(), ..Record::default() };
+//! record.values.insert("owner".into(), "ops".into());
+//! record.settlements.insert("owner".into(), SettlementKind::Enter);
+//! assert_eq!(record.settlements["owner"], lowline::SettlementKind::Enter.into());
+//!
+//! let tune = Tune { rule: ThresholdRule::EveryBand, ..Tune::default() };
+//! assert_eq!(tune.target_precision, Tune::default().target_precision);
+//! ```
 
 mod aggregate;
 mod engine;
@@ -18,6 +35,9 @@ pub use engine::{Engine, Stale};
 /// [`tune`] and [`Engine`] read. With the `serde` feature it reads from and writes to the line's JSON, so a host keeping
 /// its lines needs no dependency on Gil of its own (and none whose version could differ from the one the engine uses).
 pub use gil::schema::Record;
+/// The modules of Gil whose types this module takes or hands back, under their own names (see [the module's
+/// documentation](self)).
+pub use gil::{decider, replay, schema, tuning, usage};
 pub use revisions::{Revision, Revisions};
 pub use shared::{FORMAT as SHARED_FORMAT, SharedCounts, SharedCut, SharedUnkept, share};
 pub use unkept::Unkept;
@@ -898,7 +918,7 @@ fn edit(
 }
 
 /// A saved record as Gil keeps it: its values by field, a decided field that takes several as a set, an observed one
-/// that takes several as one value — its values sorted and joined with `", "`, the attribute [`schema`] made of it —
+/// that takes several as one value — its values sorted and joined with `", "`, the attribute [`schema()`] made of it —
 /// and how each decided field was settled. `settled_at` is in 100-nanosecond ticks since the Unix epoch, UTC. Empty
 /// values are left out.
 pub fn record(

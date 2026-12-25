@@ -6,6 +6,12 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Rust: `lowline::gil` hands on the modules of Gil whose types it takes or returns — `decider`, `replay`, `schema`, `tuning`
+  and `usage` — so a host fills `Record::settlements` (`lowline::gil::schema::SettlementKind`) or sets `Tune::rule` without a
+  dependency on Gil of its own.
+
 ## [0.19.0] - 2026-12-25
 
 ### Added
