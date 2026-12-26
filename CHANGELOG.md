@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-26
+
 ### Added
 
 - Rust: `lowline::gil` hands on the modules of Gil whose types it takes or returns — `decider`, `replay`, `schema`, `tuning`
