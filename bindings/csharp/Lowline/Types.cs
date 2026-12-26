@@ -403,7 +403,8 @@ public sealed record PromiseDisplay(double Rate)
 /// <summary>A threshold chosen on a replay of the settled records, and what the replay saw at it: the share of answers
 /// that matched (<see cref="Precision"/>), the share of lookups answered (<see cref="AnswerRate"/>), the answers and
 /// lookups, and the precision to expect of the next answers (<see cref="Promise"/>, resting on
-/// <see cref="PromiseAnswered"/> independent answers).</summary>
+/// <see cref="PromiseAnswered"/> independent answers, and lowered by <see cref="Optimism"/> for the threshold having been
+/// picked on the answers it is measured on).</summary>
 public sealed record ThresholdChoice(
     [property: JsonPropertyName("threshold")] double Threshold,
     [property: JsonPropertyName("precision")] double Precision,
@@ -411,7 +412,8 @@ public sealed record ThresholdChoice(
     [property: JsonPropertyName("answered")] int Answered,
     [property: JsonPropertyName("lookups")] int Lookups,
     [property: JsonPropertyName("promise")] double Promise,
-    [property: JsonPropertyName("promise_answered")] double PromiseAnswered);
+    [property: JsonPropertyName("promise_answered")] double PromiseAnswered,
+    [property: JsonPropertyName("optimism")] double Optimism = 0);
 
 /// <summary>How one decided field's replays went when its thresholds were chosen
 /// (<see cref="LowlineEngine.Report"/>).</summary>
@@ -447,6 +449,11 @@ public sealed record FieldReport
 
     /// <summary>The fields chosen to key it; <c>null</c> when every field it rests on does.</summary>
     [JsonPropertyName("keyFields")] public IReadOnlyList<string>? KeyFields { get; init; }
+
+    /// <summary>For a field with values it must not miss, what the chosen keys do to them: keys that miss more than every
+    /// field would are not chosen; answers released with nothing missed are counted here. <c>null</c> for any other
+    /// field.</summary>
+    [JsonPropertyName("catching")] public Catching? Catching { get; init; }
 
     /// <summary>For a free text field, the threshold for one, two, … characters typed (<c>null</c> where none was
     /// right often enough); <c>null</c> for any other field.</summary>
@@ -663,6 +670,47 @@ public sealed record UnkeptPromise
     /// <summary>The precision the field's thresholds are chosen to meet.</summary>
     [JsonPropertyName("targetPrecision")] public double TargetPrecision { get; init; }
 }
+
+/// <summary>Experimental. How the last suggestions for the records settled as one value of a decided field came back
+/// (<see cref="LowlineEngine.RealizedValues"/>).</summary>
+public sealed record RealizedValue
+{
+    /// <summary>The field's name.</summary>
+    [JsonPropertyName("field")] public required string Field { get; init; }
+
+    /// <summary>The value settled, by today's codes.</summary>
+    [JsonPropertyName("value")] public required string Value { get; init; }
+
+    /// <summary>How many of the judged suggestions were right.</summary>
+    [JsonPropertyName("right")] public int Right { get; init; }
+
+    /// <summary>How many suggestions were judged: the last thirty, or as many as there were.</summary>
+    [JsonPropertyName("judged")] public int Judged { get; init; }
+
+    /// <summary>How many more of its records keep a suggestion nothing says was right or wrong.</summary>
+    [JsonPropertyName("unjudged")] public int Unjudged { get; init; }
+
+    /// <summary>The suggestion most often given in its place among the judged; <c>null</c> when none was wrong. For a
+    /// field with a coarse level it may be a class.</summary>
+    [JsonPropertyName("givenInstead")] public string? GivenInstead { get; init; }
+
+    /// <summary>How many of the field's records were settled before the first settled as this value.</summary>
+    [JsonPropertyName("before")] public int Before { get; init; }
+
+    /// <summary>How many were settled from that first one on, itself among them.</summary>
+    [JsonPropertyName("since")] public int Since { get; init; }
+}
+
+/// <summary>For a field with values it must not miss, what its chosen keys do to them in the replay
+/// (<see cref="FieldReport.Catching"/>).</summary>
+/// <param name="Missed">The answers given where one of those values was settled.</param>
+/// <param name="MissedByAllFields">The same with every field it rests on as its keys.</param>
+/// <param name="Released">The answers given to records that would have been held back with every such field as a
+/// key.</param>
+public sealed record Catching(
+    [property: JsonPropertyName("missed")] double Missed,
+    [property: JsonPropertyName("missed_by_all_fields")] double MissedByAllFields,
+    [property: JsonPropertyName("released")] double Released);
 
 /// <summary>A value settled records hold for a choice field that is not among its choices
 /// (<see cref="LowlineEngine.UnlistedValues"/>).</summary>
@@ -911,6 +959,7 @@ public sealed record Staleness(string Reason, JsonElement? Detail = null);
 [JsonSerializable(typeof(LowlineAggregate))]
 [JsonSerializable(typeof(LowlineSharedCounts))]
 [JsonSerializable(typeof(UnkeptPromise[]))]
+[JsonSerializable(typeof(RealizedValue[]))]
 [JsonSerializable(typeof(UnlistedValue[]))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(Attestation))]

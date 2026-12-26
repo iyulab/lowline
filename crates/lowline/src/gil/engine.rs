@@ -513,6 +513,20 @@ impl Engine {
         )
     }
 
+    /// Experimental. How the suggestions of each decided field that takes one value came back on the settled `records` — all
+    /// of them, in any order — value by settled value, by today's codes ([`Engine::with_revisions`]): of the last thirty judged
+    /// for the records settled as a value, how many were right, and what was most often suggested in its place. In the
+    /// form's order, then by value; a value none of whose records had a suggestion is not listed.
+    ///
+    /// [`Engine::unkept`] speaks for a field as a whole, and a field can keep its promise while the records of one value are
+    /// answered wrongly nearly every time — of a code that has just come into use most of all, for the memory still answers
+    /// with the codes used before it. A low share alone does not say that something changed: rare values are often answered
+    /// with common ones all along. Read it with `before` and `since`: while `before` is the larger, most of what the memory
+    /// holds was settled when the value was not yet in use. It is a report, not a verdict; nothing about the engine changes.
+    pub fn realized_values(&self, records: &[Record]) -> Vec<super::RealizedValue> {
+        super::realized::values(&self.base, &self.revised(records))
+    }
+
     /// The values the settled `records` hold for a closed choice field that are not among its choices, read by today's
     /// codes ([`Engine::with_revisions`]), with how many records hold each: in the form's order, then by value. It is how
     /// a code left out of the revisions shows when it was withdrawn or renumbered; a code whose number was given another

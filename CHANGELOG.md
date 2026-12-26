@@ -11,6 +11,27 @@ All notable changes to this project are written here. The format follows
 - Rust: `lowline::gil` hands on the modules of Gil whose types it takes or returns — `decider`, `replay`, `schema`, `tuning`
   and `usage` — so a host fills `Record::settlements` (`lowline::gil::schema::SettlementKind`) or sets `Tune::rule` without a
   dependency on Gil of its own.
+- How suggestions came back, value by settled value (experimental): how many of the last thirty judged were right, what was
+  most often suggested in the value's place, and how many records were settled before and since it came into use. A field can
+  keep its promise while one value's records are answered wrongly. Rust `Engine::realized_values`, C ABI
+  `lowline_engine_realized_values`, .NET `LowlineEngine.RealizedValues` and `LowlineForms.RealizedValuesAsync`.
+- `FieldReport` has `catching` for a field with values it must not miss: how many the chosen keys missed in the replay, how
+  many every field as a key would have, and how many records were answered that those would have held back.
+
+### Changed
+
+- **A promise allows for its threshold having been picked on the answers it is measured on**, so a field suggested for only
+  now and then promises less than before; one suggested for often, nearly the same. Thresholds and suggestions do not move.
+  A stored tuning keeps its promises until the thresholds are chosen again. `optimism` in a threshold choice says how much
+  came off.
+- Rust: takes `iyulab-gil` 0.19 (from 0.18). **Breaking:** a `FieldReport` built by hand needs `catching: None`, and a
+  `ThresholdChoice`, `optimism: 0.0`.
+- The C ABI's version is 12. Use the native library built with your binding.
+
+### Fixed
+
+- Choosing the fields that key a decided field no longer picks fields that miss more of its values to catch (`mustCatch`) than
+  every clue would.
 
 ## [0.19.0] - 2026-12-25
 

@@ -336,6 +336,16 @@ public sealed class LowlineForms : IDisposable
         return await AnswerAsync(scope, engine => engine.UnkeptPromises(records.Select(r => r.Json)), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Experimental. How the suggestions of each decided field came back on the scope's settled records, value by
+    /// settled value — see <see cref="LowlineEngine.RealizedValues"/>. It reads every record of the scope, so ask it now and
+    /// then, on a page about the form, not at every save.</summary>
+    public async Task<IReadOnlyList<RealizedValue>> RealizedValuesAsync(
+        LowlineScope scope, CancellationToken cancellationToken = default)
+    {
+        var records = await _store.ReadRecordsAsync(scope, cancellationToken).ConfigureAwait(false);
+        return await AnswerAsync(scope, engine => engine.RealizedValues(records.Select(r => r.Json)), cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>The values the scope's settled records hold for a closed choice field that are not among its choices — see
     /// <see cref="LowlineEngine.UnlistedValues"/>. It reads every record of the scope: ask it when a form's code list is
     /// revised, not at every save.</summary>

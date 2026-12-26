@@ -93,7 +93,7 @@ pub const LOWLINE_BROKEN: i32 = ffi_support::BROKEN;
 
 /// The version of this interface — its functions and statuses, and the JSON they read and write. It changes whenever
 /// a binding built for one version would misread the library of another.
-pub const LOWLINE_ABI_VERSION: u32 = 11;
+pub const LOWLINE_ABI_VERSION: u32 = 12;
 
 /// [`lowline_engine_settle`]: a person saved the record.
 pub const LOWLINE_SETTLED_BY_PERSON: u8 = 0;
@@ -609,6 +609,27 @@ pub unsafe extern "C" fn lowline_engine_unkept(
         let engine = &unsafe { live(engine) }?.engine;
         let read = self::records(engine, unsafe { text(records, "records") }?)?;
         unsafe { set_result(written(&engine.unkept(&read)), result_len) }
+    })
+}
+
+/// Experimental. How the suggestions of each decided field came back on the settled `records` (JSON lines as
+/// [`lowline_engine_learn`] reads, in any order), value by settled value, as JSON: `[{ field, value, right, judged, unjudged,
+/// givenInstead, before, since }]`, `givenInstead` left out when none was wrong ([`Engine::realized_values`]). Nothing is
+/// learned or changed.
+///
+/// # Safety
+/// `engine` is a live handle; `records` is valid for the call; `result_len` points to one writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lowline_engine_realized_values(
+    engine: *const LowlineEngine,
+    records: LowlineStr,
+    result_len: *mut usize,
+) -> i32 {
+    call(|| {
+        // SAFETY: forwarded from the caller, for every pointer below.
+        let engine = &unsafe { live(engine) }?.engine;
+        let read = self::records(engine, unsafe { text(records, "records") }?)?;
+        unsafe { set_result(written(&engine.realized_values(&read)), result_len) }
     })
 }
 

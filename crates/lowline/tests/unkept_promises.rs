@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use lowline::gil::{Engine, Record, Tune, Unkept};
+use lowline::gil::{Engine, RealizedValue, Record, Tune, Unkept};
 use lowline::{Draft, Field, FieldKind, FieldValue, Form, Inference, SettledBy};
 
 const OWNERS: [&str; 4] = ["kim", "lee", "park", "choi"];
@@ -198,6 +198,50 @@ fn a_class_held_back_for_a_check_is_right_when_the_value_lies_in_it() {
     assert_eq!(shared.target_precision, 0.8, "the engine's own target");
     let shared = engine.share(&outside, "s", later);
     assert_eq!((shared.unkept[0].field, shared.unkept[0].right), (1, 0));
+}
+
+#[test]
+fn a_value_answered_wrongly_shows_while_the_field_keeps_its_promise() {
+    let mut engine = engine();
+    // From r100 on, one record in ten is park's and is suggested kim; the rest are kim's, and suggested so.
+    let records: Vec<Record> = (0..200)
+        .map(|i| {
+            let new = i >= 100 && i % 10 == 0;
+            let values = BTreeMap::from([(
+                "owner".to_owned(),
+                FieldValue::from(if new { "park" } else { "kim" }),
+            )]);
+            let mut draft = Draft::new();
+            draft.show("owner", lowline::Suggestion::new("kim"));
+            engine
+                .settle(&format!("r{i}"), &values, &draft, SettledBy::Person, i)
+                .unwrap()
+        })
+        .collect();
+
+    assert_eq!(
+        engine.unkept(&records),
+        [],
+        "right 90 times in the last 100"
+    );
+    let came_back =
+        |value: &str, right, judged, given: Option<&str>, before, since| RealizedValue {
+            field: "owner".into(),
+            value: value.into(),
+            right,
+            judged,
+            unjudged: 0,
+            given_instead: given.map(str::to_owned),
+            before,
+            since,
+        };
+    let expected = [
+        came_back("kim", 30, 30, None, 0, 200),
+        came_back("park", 0, 10, Some("kim"), 100, 100),
+    ];
+    assert_eq!(engine.realized_values(&records), expected);
+    let backwards: Vec<Record> = records.into_iter().rev().collect();
+    assert_eq!(engine.realized_values(&backwards), expected, "in any order");
 }
 
 /// How long it takes on a large history — run with `--release --ignored --nocapture`.

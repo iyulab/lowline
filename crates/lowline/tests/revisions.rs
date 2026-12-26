@@ -139,6 +139,23 @@ fn a_code_the_revisions_left_out_is_told_when_it_is_no_choice() {
 }
 
 #[test]
+fn suggestions_come_back_by_the_code_a_value_became() {
+    let mut records = history(Some("2024"), "old");
+    for record in &mut records {
+        let kind = gil::schema::SettlementKind::Accept;
+        record.settlements.insert("cause".into(), kind);
+        let taken = record.values["cause"].clone();
+        record.suggested.insert("cause".into(), taken);
+    }
+    let found = engine(revisions()).realized_values(&records);
+    let found: Vec<_> = found
+        .iter()
+        .map(|v| (v.value.as_str(), v.right, v.judged))
+        .collect();
+    assert_eq!(found, [("half-1", 20, 20), ("kept", 20, 20)]);
+}
+
+#[test]
 fn records_that_name_no_edition_are_revised_only_when_listed() {
     let mut as_written = engine(revisions());
     as_written.tune(&history(None, "old"));

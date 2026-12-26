@@ -211,6 +211,9 @@ public sealed class FormsTests
         unkept.Should().ContainSingle().Which.Should().Be(
             new UnkeptPromise { Field = "owner", Right = 50, Judged = 100, TargetPrecision = 0.8 });
         (await forms.UnkeptPromisesAsync(Busan, Ct)).Should().BeEmpty("another space has its own records");
+        (await forms.RealizedValuesAsync(Seoul, Ct)).Should().Equal(
+            new RealizedValue { Field = "owner", Value = "kim", Right = 30, Judged = 30, Since = 100 },
+            new RealizedValue { Field = "owner", Value = "lee", Judged = 30, GivenInstead = "kim", Before = 50, Since = 50 });
 
         await forms.ForgetBeforeAsync(Seoul, DateTimeOffset.UtcNow.AddMinutes(1), Ct);
         (await forms.UnkeptPromisesAsync(Seoul, Ct)).Should().BeEmpty();

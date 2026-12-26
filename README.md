@@ -83,7 +83,8 @@ of them, a record that shares with that one a value the field is keyed on is sho
 sure they are of another value, and the reason says so (`must-catch`), so the person looks instead of taking the usual
 answer. The value itself is not named: naming it would suggest it. The fields it is keyed on are chosen with the
 thresholds, and `report` names them (`keyFields`; every clue when it names none): a value shared in another field does
-not hold the record back.
+not hold the record back. Fields that would have missed more of those values than every clue does are not chosen; how many
+records the choice answers that every clue would have held back is in the report too (`catching`).
 
 Suggestions start once the records can back them. The engine replays the confirmed records to choose, per decided
 field, the threshold at which its answers have been right at least 80% of the time, over ten answers or more (thirty
@@ -137,6 +138,12 @@ Whether a field still keeps its promise is asked of the same lines: `Engine::unk
 That is how a revised code list shows when nobody told the engine: it goes on suggesting by the old meaning, and people keep
 changing it. A run of unusual records can look the same, so look at the field first. If its values did change meaning,
 say what changed, or forget the records settled under the old one; choosing the thresholds again does not mend it.
+
+A field can keep its promise while the records of one value are answered wrongly nearly every time — of a code that has just
+come into use most of all. `Engine::realized_values` (`LowlineForms.RealizedValuesAsync` in .NET; experimental) says, value by
+settled value, how many of the last thirty judged suggestions were right, what was most often suggested in its place, and
+how many records were settled before and since the value came into use. It gives no verdict: rare values are often answered
+with common ones all along.
 
 ### When a code list is revised
 

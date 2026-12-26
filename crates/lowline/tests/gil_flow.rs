@@ -1002,7 +1002,10 @@ fn a_field_held_back_by_a_value_not_to_miss_says_so() {
                 engine::record(&format!("r{i}"), intake.fields(), &values, &settled, i)
             })
             .collect();
-        intake.tune(&history);
+        let catching = intake.tune(&history).report[0].catching;
+        assert_eq!(catching.is_some(), !must_catch.is_empty());
+        // One key field: the choice of keys lets nothing through that every field would hold back.
+        assert!(catching.is_none_or(|c| c.missed == c.missed_by_all_fields && c.released == 0.0));
         let typed = saved(&[("customer", "Acme")]);
         intake
             .propose("new", &typed, &BTreeMap::new())

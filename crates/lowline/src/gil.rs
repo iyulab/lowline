@@ -24,6 +24,7 @@
 
 mod aggregate;
 mod engine;
+mod realized;
 mod revisions;
 mod shared;
 mod unkept;
@@ -38,6 +39,7 @@ pub use gil::schema::Record;
 /// The modules of Gil whose types this module takes or hands back, under their own names (see [the module's
 /// documentation](self)).
 pub use gil::{decider, replay, schema, tuning, usage};
+pub use realized::RealizedValue;
 pub use revisions::{Revision, Revisions};
 pub use shared::{FORMAT as SHARED_FORMAT, SharedCounts, SharedCut, SharedUnkept, share};
 pub use unkept::Unkept;
@@ -259,6 +261,15 @@ pub struct FieldReport {
     pub closest: Option<gil::replay::ThresholdChoice>,
     /// The fields chosen to key it; `None` when every field it rests on does.
     pub key_fields: Option<Vec<String>>,
+    /// For a field with values it must not miss ([`crate::Field::must_catch`]): how many answers the replay gave where one
+    /// of them was settled (`missed`), the same with every field it rests on as its keys (`missed_by_all_fields`), and
+    /// how many records those would have held back were answered with the keys chosen (`released`). Keys that miss more
+    /// are not chosen; answers released with nothing missed are, and are counted here for the host to judge.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub catching: Option<gil::replay::Catching>,
     /// For a free text field, the threshold for one, two, … characters typed — `None` where none was right often
     /// enough; `None` for any other field.
     pub typed: Option<Vec<Option<gil::replay::ThresholdChoice>>>,
@@ -312,6 +323,7 @@ impl FieldReport {
             key: None,
             closest: None,
             key_fields: None,
+            catching: None,
             typed: None,
             coarse: None,
             coarse_similar: None,
@@ -752,6 +764,7 @@ pub fn tune(
             key: keyed.chosen.chosen.clone(),
             closest: None,
             key_fields: keyed.key_fields.clone(),
+            catching: keyed.catching,
             typed: None,
             coarse: None,
             coarse_similar: None,
@@ -778,6 +791,8 @@ pub fn tune(
             choice,
             gil::replay::LayerOptions {
                 rule: tune.rule,
+                // The keys were picked on these records too: what that flatters comes off the layers' promise.
+                key_optimism: keyed.chosen.chosen.as_ref().map_or(0.0, |c| c.optimism),
                 ..Default::default()
             },
         );

@@ -300,6 +300,27 @@ public sealed unsafe class LowlineEngine : IDisposable
         return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.UnkeptPromiseArray)!;
     }
 
+    /// <summary>Experimental. How the suggestions of each decided field that takes one value came back on
+    /// <paramref name="records"/> — all the settled records, in any order — value by settled value, by today's codes: of the
+    /// last thirty judged for the records settled as a value, how many were right, and what was most often suggested in its
+    /// place. A value none of whose records had a suggestion is not listed. Nothing is learned or changed.</summary>
+    /// <remarks><see cref="UnkeptPromises"/> speaks for a field as a whole, and a field can keep its promise while the
+    /// records of one value are answered wrongly nearly every time — of a code that has just come into use most of all. A
+    /// low share alone does not say that something changed: rare values are often answered with common ones all along.
+    /// Read it with <see cref="RealizedValue.Before"/> and <see cref="RealizedValue.Since"/>.</remarks>
+    public IReadOnlyList<RealizedValue> RealizedValues(IEnumerable<string> records)
+    {
+        var lines = new Utf8(Lines(records));
+        nuint length;
+        using var _ = Read();
+        fixed (byte* p = lines.Bytes)
+        {
+            Native.Check(Native.EngineRealizedValues(_handle, lines.At(p), &length));
+        }
+
+        return JsonSerializer.Deserialize(Native.Result(length), LowlineJson.Default.RealizedValueArray)!;
+    }
+
     /// <summary>The values <paramref name="records"/> hold for a closed choice field that are not among its choices, read
     /// by today's codes (<c>revisions</c> in the definition), with how many records hold each. Nothing is learned or
     /// changed.</summary>
