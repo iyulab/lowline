@@ -6,6 +6,12 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- `<lowline-form>` asks for formdown 0.31.2 or later. Before it, a form shown with `body-html="escape"` could still run a
+  script from an attribute of one of its fields, or cover the page with one. The one-file bundle in the package
+  carries the new version. If you use `escape`, take this version, or update `@formdown/ui` in your lock file.
+
 ## [0.20.0] - 2026-12-26
 
 ### Added
