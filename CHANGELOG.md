@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-26
+
 ### Security
 
 - `<lowline-form>` asks for formdown 0.31.2 or later. Before it, a form shown with `body-html="escape"` could still run a
